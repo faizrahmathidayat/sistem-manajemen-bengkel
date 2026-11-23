@@ -18,6 +18,8 @@ return [
         'bot_token' => env('TELEGRAM_BOT_TOKEN'),
         // Secret Telegram echoes back on every webhook call; the endpoint refuses everything without it.
         'webhook_secret' => env('TELEGRAM_WEBHOOK_SECRET'),
+        // Approve/reject buttons on the approval message. Off: the message is informational (summary + link).
+        'approval_buttons' => (bool) env('TELEGRAM_APPROVAL_BUTTONS', false),
     ],
 
     // channel: auto = Telegram when TELEGRAM_BOT_TOKEN is set, otherwise log only; telegram; log (never send).

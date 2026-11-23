@@ -26,6 +26,7 @@ class TelegramApprovalButtonsTest extends TestCase
         config([
             'services.telegram.bot_token' => 'test-token',
             'services.telegram.webhook_secret' => 'rahasia_123',
+            'services.telegram.approval_buttons' => true,
             'services.approval_notifications.channel' => 'telegram',
             'services.approval_notifications.base_url' => 'http://192.168.1.20:8010',
         ]);
@@ -126,6 +127,37 @@ class TelegramApprovalButtonsTest extends TestCase
         }
 
         return $flat;
+    }
+
+    public function test_with_the_switch_off_the_message_is_informational_without_buttons(): void
+    {
+        config(['services.telegram.approval_buttons' => false]);
+
+        [$request] = $this->submitted();
+
+        $log = NotificationLog::firstOrFail();
+        $this->assertNull($log->payload);
+        $this->assertStringContainsString($request->number, $log->message);
+        $this->assertStringContainsString('10 x Rp 100.000', $log->message);
+        $this->assertStringContainsString("http://192.168.1.20:8010/purchase-requests/{$request->id}", $log->message);
+        Http::assertSent(function (Request $r) {
+            return substr($r->url(), -12) === '/sendMessage' && ! isset($r->data()['reply_markup']);
+        });
+    }
+
+    public function test_with_the_switch_off_old_buttons_do_nothing_and_are_removed(): void
+    {
+        [$request, , , , $step] = $this->submitted();
+        config(['services.telegram.approval_buttons' => false]);
+
+        $this->hook($this->cbUpdate("y:{$request->id}:{$step->step_no}"))->assertOk();
+
+        $this->assertSame('pending', $step->fresh()->status);
+        $answers = $this->calls('answerCallbackQuery');
+        $this->assertTrue($answers[count($answers) - 1]['show_alert']);
+        $removed = $this->calls('editMessageReplyMarkup');
+        $this->assertCount(1, $removed);
+        $this->assertEmpty($removed[0]['reply_markup']['inline_keyboard']);
     }
 
     public function test_the_notification_lists_the_items_and_carries_approve_and_reject_buttons(): void

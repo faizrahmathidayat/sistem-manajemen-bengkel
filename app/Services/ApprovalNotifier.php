@@ -30,9 +30,10 @@ class ApprovalNotifier
                 case PurchaseRequestStatus::WAITING_APPROVAL:
                     $step = $request->approvals->where('status', 'pending')->sortBy('step_no')->first();
                     if ($step) {
+                        $withButtons = (bool) config('services.telegram.approval_buttons');
                         foreach ($step->users as $approver) {
-                            $card = TelegramApprovalMessage::build($request, $step, $approver);
-                            $this->send([$approver], $request, 'step_ready', $card['text'], ['reply_markup' => $card['reply_markup']]);
+                            $card = TelegramApprovalMessage::build($request, $step, $approver, false, $withButtons);
+                            $this->send([$approver], $request, 'step_ready', $card['text'], $withButtons ? ['reply_markup' => $card['reply_markup']] : []);
                         }
                     }
                     break;

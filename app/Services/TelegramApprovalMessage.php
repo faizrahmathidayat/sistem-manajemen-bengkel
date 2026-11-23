@@ -46,10 +46,10 @@ class TelegramApprovalMessage
     }
 
     /** @return array{text:string, reply_markup:array} */
-    public static function build(PurchaseRequest $request, PurchaseRequestApproval $step, User $user, bool $confirm = false): array
+    public static function build(PurchaseRequest $request, PurchaseRequestApproval $step, User $user, bool $confirm = false, bool $buttons = true): array
     {
         $request->loadMissing(['branch', 'creator', 'lines.sparepartBranch.sparepart', 'lines.supplier']);
-        $selectable = $step->maySelectItems();
+        $selectable = $buttons && $step->maySelectItems();
         $selected = self::selectedIds($request, $step, $user);
 
         $lines = $request->lines->filter(function ($line) {
@@ -81,7 +81,9 @@ class TelegramApprovalMessage
         $text .= "\nDetail: " . $base . route('purchase-requests.show', $request, false);
 
         $key = ":{$request->id}:{$step->step_no}";
-        if ($confirm) {
+        if (! $buttons) {
+            $rows = [];
+        } elseif ($confirm) {
             $text .= "\n\nYakin menyetujui" . ($selectable ? ' ' . count($selected) . ' barang ini' : '') . '?';
             $rows = [[
                 ['text' => '✅ Ya, setujui', 'callback_data' => 'y' . $key],

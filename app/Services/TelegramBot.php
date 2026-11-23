@@ -105,6 +105,19 @@ class TelegramBot
             return;
         }
 
+        if (! config('services.telegram.approval_buttons')) {
+            $this->answer($callbackId, 'Persetujuan lewat Telegram sedang dinonaktifkan. Buka aplikasi untuk memprosesnya.', true);
+            $this->safely(function () use ($chatId, $messageId) {
+                (new TelegramSender($this->token))->api('editMessageReplyMarkup', [
+                    'chat_id' => $chatId,
+                    'message_id' => $messageId,
+                    'reply_markup' => ['inline_keyboard' => []],
+                ]);
+            }, 'menghapus tombol');
+
+            return;
+        }
+
         $parts = explode(':', (string) ($cb['data'] ?? ''));
         $action = $parts[0] ?? '';
         $requestId = (int) ($parts[1] ?? 0);

@@ -233,6 +233,20 @@ class PurchaseRequestController extends Controller
             ->with('status', 'Permintaan telah ditolak.');
     }
 
+    public function destroy(PurchaseRequest $purchaseRequest, PurchaseRequestService $service)
+    {
+        $this->authorize('delete', $purchaseRequest);
+
+        try {
+            $service->delete($purchaseRequest, auth()->user());
+        } catch (AuthorizationException $e) {
+            return redirect()->route('purchase-requests.show', $purchaseRequest)->with('error', $e->getMessage());
+        }
+
+        return redirect()->route('purchase-requests.index')
+            ->with('status', "Permintaan {$purchaseRequest->number} berhasil dihapus.");
+    }
+
     public function reloadApprovers(PurchaseRequest $purchaseRequest, PurchaseRequestService $service)
     {
         $this->authorize('reloadApprovers', $purchaseRequest);
@@ -354,6 +368,7 @@ class PurchaseRequestController extends Controller
     {
         if ($user->hasPermissionTo('purchase_request.view_all')
             || $user->hasPermissionTo('purchase_request.assign_supplier')
+            || $user->hasPermissionTo('purchase_request.delete')
             || $user->hasPermissionTo('approval_setting.manage')) {
             return Branch::orderBy('name')->get();
         }

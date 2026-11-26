@@ -16,6 +16,7 @@ class AuditEvent
     const PURCHASE_REQUEST_APPROVED = 'purchase_request.approved';
     const PURCHASE_REQUEST_REJECTED = 'purchase_request.rejected';
     const PURCHASE_REQUEST_CANCELLED = 'purchase_request.cancelled';
+    const PURCHASE_REQUEST_DELETED = 'purchase_request.deleted';
     const PURCHASE_ORDER_ISSUED = 'purchase_order.issued';
     const PURCHASE_ORDER_CANCELLED = 'purchase_order.cancelled';
     const APPROVAL_SETTING_CHANGED = 'approval_setting.changed';
@@ -35,6 +36,7 @@ class AuditEvent
         self::PURCHASE_REQUEST_APPROVED => 'Permintaan Barang Disetujui',
         self::PURCHASE_REQUEST_REJECTED => 'Permintaan Barang Ditolak',
         self::PURCHASE_REQUEST_CANCELLED => 'Permintaan Barang Dibatalkan',
+        self::PURCHASE_REQUEST_DELETED => 'Permintaan Barang Dihapus',
         self::PURCHASE_ORDER_ISSUED => 'Pembelian Barang Diterbitkan',
         self::PURCHASE_ORDER_CANCELLED => 'Pembelian Barang Dibatalkan',
         self::APPROVAL_SETTING_CHANGED => 'Pengaturan Approval Diubah',
@@ -55,6 +57,7 @@ class AuditEvent
         self::PURCHASE_REQUEST_APPROVED => 'MEDIUM',
         self::PURCHASE_REQUEST_REJECTED => 'MEDIUM',
         self::PURCHASE_REQUEST_CANCELLED => 'MEDIUM',
+        self::PURCHASE_REQUEST_DELETED => 'MEDIUM',
         self::PURCHASE_ORDER_ISSUED => 'MEDIUM',
         self::PURCHASE_ORDER_CANCELLED => 'MEDIUM',
         self::APPROVAL_SETTING_CHANGED => 'HIGH',

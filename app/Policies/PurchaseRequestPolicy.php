@@ -13,6 +13,7 @@ class PurchaseRequestPolicy
     {
         return $user->hasPermissionToInBranch('purchase_request.view', $purchaseRequest->branch_id)
             || $user->hasPermissionTo('purchase_request.view_all')
+            || $user->hasPermissionTo('purchase_request.delete')
             || $user->hasPermissionTo('purchase_request.assign_supplier')
             || $user->hasPermissionTo('approval_setting.manage')
             || $this->isSnapshotApprover($user, $purchaseRequest);
@@ -68,6 +69,14 @@ class PurchaseRequestPolicy
     {
         return $purchaseRequest->status === PurchaseRequestStatus::WAITING_APPROVAL
             && $user->hasPermissionTo('approval_setting.manage');
+    }
+
+    /** Only requests that never produced a purchase order may be deleted. */
+    public function delete(User $user, PurchaseRequest $purchaseRequest): bool
+    {
+        return $user->hasPermissionTo('purchase_request.delete')
+            && $purchaseRequest->status !== PurchaseRequestStatus::APPROVED
+            && ! $purchaseRequest->purchaseOrders()->exists();
     }
 
     protected function isSnapshotApprover(User $user, PurchaseRequest $purchaseRequest): bool

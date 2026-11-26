@@ -248,6 +248,30 @@ class PurchaseRequestService
     }
 
     /**
+     * Hide a request that never produced a purchase order (soft delete: lines, approval history
+     * and the document number stay). Authorization is evaluated on the locked row, so a final
+     * approval that happened after the page was loaded still blocks it.
+     *
+     * @throws AuthorizationException the actor may no longer delete it
+     */
+    public function delete(PurchaseRequest $purchaseRequest, User $actor): void
+    {
+        DB::transaction(function () use ($purchaseRequest, $actor) {
+            $fresh = PurchaseRequest::whereKey($purchaseRequest->id)->lockForUpdate()->firstOrFail();
+
+            if (! $actor->can('delete', $fresh)) {
+                throw new AuthorizationException('Permintaan ini tidak dapat dihapus.');
+            }
+
+            $snapshot = ['number' => $fresh->number, 'status' => $fresh->status, 'total_amount' => (float) $fresh->total_amount];
+            $fresh->update(['deleted_by' => $actor->id]);
+            $fresh->delete();
+
+            (new AuditLogger())->log(AuditEvent::PURCHASE_REQUEST_DELETED, $fresh->branch_id, $fresh, $snapshot, ['deleted' => true]);
+        });
+    }
+
+    /**
      * Repair path for a stuck request: every approver snapshotted on the current step has
      * been deactivated. Copies the level's current active users onto that step.
      *

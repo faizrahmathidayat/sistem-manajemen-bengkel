@@ -151,6 +151,7 @@ class MenuPermissionSeeder extends Seeder
                 'permissions' => [
                     ['code' => 'purchase_request.view_all', 'resource' => 'purchase_request', 'action' => 'view_all', 'description' => 'Melihat permintaan barang semua cabang'],
                     ['code' => 'purchase_request.assign_supplier', 'resource' => 'purchase_request', 'action' => 'assign_supplier', 'description' => 'Menentukan supplier dan harga serta mengajukan approval'],
+                    ['code' => 'purchase_request.delete', 'resource' => 'purchase_request', 'action' => 'delete', 'description' => 'Menghapus permintaan barang yang belum memiliki pembelian'],
                 ],
             ],
             [

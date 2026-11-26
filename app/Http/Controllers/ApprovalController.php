@@ -26,6 +26,7 @@ class ApprovalController extends Controller
 
         if ($tab === 'history') {
             $decisions = PurchaseRequestApproval::with(['purchaseRequest.branch'])
+                ->whereHas('purchaseRequest') // deleted requests have no page to open
                 ->where('acted_by', $user->id)
                 ->whereIn('status', [PurchaseRequestApprovalStatus::APPROVED, PurchaseRequestApprovalStatus::REJECTED])
                 ->orderByDesc('acted_at')->orderByDesc('id')

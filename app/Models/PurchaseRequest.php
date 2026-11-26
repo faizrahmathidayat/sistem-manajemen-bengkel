@@ -6,15 +6,16 @@ use App\Models\Concerns\HasAudit;
 use App\Support\PurchaseRequestStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseRequest extends Model
 {
-    use HasFactory, HasAudit;
+    use HasFactory, HasAudit, SoftDeletes;
 
     protected $fillable = [
         'number', 'branch_id', 'request_date', 'status', 'notes', 'is_urgent', 'total_amount', 'submitted_total',
         'submitted_at', 'submitted_by', 'rejected_reason',
-        'cancel_reason', 'cancelled_at', 'cancelled_by',
+        'cancel_reason', 'cancelled_at', 'cancelled_by', 'deleted_by',
     ];
 
     protected $casts = [

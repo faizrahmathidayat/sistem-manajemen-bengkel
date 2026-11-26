@@ -118,6 +118,7 @@ class PurchaseRequestReportController extends Controller
         if ($filters['mode'] === 'detail') {
             $query = PurchaseRequestLine::query()
                 ->join('purchase_requests', 'purchase_requests.id', '=', 'purchase_request_lines.purchase_request_id')
+                ->whereNull('purchase_requests.deleted_at')
                 ->select('purchase_request_lines.*')
                 ->with(['purchaseRequest.branch', 'sparepartBranch.sparepart', 'supplier'])
                 ->when($filters['supplierId'], fn ($q, $id) => $q->where('purchase_request_lines.supplier_id', $id))

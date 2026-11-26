@@ -21,6 +21,11 @@
                     <i class="bi bi-slash-circle"></i> Batalkan Permintaan
                 </button>
             @endcan
+            @can('delete', $purchaseRequest)
+                <button type="button" class="btn btn-danger btn-sm" data-bs-toggle="modal" data-bs-target="#deleteModal">
+                    <i class="bi bi-trash"></i> Hapus Permintaan
+                </button>
+            @endcan
             @can('submit', $purchaseRequest)
                 <form method="POST" action="{{ route('purchase-requests.submit', $purchaseRequest) }}" class="d-inline" onsubmit="this.querySelector('button').disabled = true;">
                     @csrf
@@ -240,6 +245,28 @@
         </script>
         @endpush
     @endif
+
+    @can('delete', $purchaseRequest)
+        <div class="modal fade" id="deleteModal" tabindex="-1" aria-hidden="true">
+            <div class="modal-dialog">
+                <form method="POST" action="{{ route('purchase-requests.destroy', $purchaseRequest) }}" class="modal-content" onsubmit="this.querySelector('[type=submit]').disabled = true;">
+                    @csrf
+                    @method('DELETE')
+                    <div class="modal-header">
+                        <h5 class="modal-title"><i class="bi bi-trash text-danger"></i> Hapus permintaan ini?</h5>
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Tutup"></button>
+                    </div>
+                    <div class="modal-body">
+                        <p class="small mb-0"><b>{{ $purchaseRequest->number }}</b> akan dihapus dan hilang dari daftar, approval, dan laporan. Tindakan ini tidak dapat dibatalkan dari aplikasi.</p>
+                    </div>
+                    <div class="modal-footer">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Kembali</button>
+                        <button type="submit" class="btn btn-danger btn-sm"><i class="bi bi-trash"></i> Ya, Hapus</button>
+                    </div>
+                </form>
+            </div>
+        </div>
+    @endcan
 
     @php($currentStepNo = optional($purchaseRequest->approvals->firstWhere('status', 'pending'))->step_no)
     @can('approve', $purchaseRequest)

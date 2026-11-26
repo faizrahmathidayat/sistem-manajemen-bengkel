@@ -214,6 +214,7 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->name('show');
         Route::get('/{purchaseRequest}/edit', [PurchaseRequestController::class, 'edit'])->name('edit');
         Route::put('/{purchaseRequest}', [PurchaseRequestController::class, 'update'])->name('update');
+        Route::delete('/{purchaseRequest}', [PurchaseRequestController::class, 'destroy'])->name('destroy');
         Route::patch('/{purchaseRequest}/cancel', [PurchaseRequestController::class, 'cancel'])->name('cancel');
         Route::patch('/{purchaseRequest}/assign-suppliers', [PurchaseRequestController::class, 'assignSuppliers'])->name('assign-suppliers');
         Route::patch('/{purchaseRequest}/submit', [PurchaseRequestController::class, 'submit'])->name('submit');

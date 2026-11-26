@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\AvailablePhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreUserRequest extends FormRequest
@@ -22,11 +23,7 @@ class StoreUserRequest extends FormRequest
                 }
             }],
             'notify_enabled' => ['nullable', 'boolean'],
-            'phone_number' => ['nullable', 'string', 'max:30', function ($attribute, $value, $fail) {
-                if ($value !== null && trim($value) !== '' && \App\Support\PhoneNumber::normalize($value) === null) {
-                    $fail('Nomor HP tidak valid. Gunakan format 0812… atau 62812….');
-                }
-            }],
+            'phone_number' => ['nullable', 'string', 'max:30', new AvailablePhoneNumber()],
             'password' => ['required', 'string', 'min:6'],
         ];
     }

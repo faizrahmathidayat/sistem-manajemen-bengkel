@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Rules\AvailablePhoneNumber;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
 
@@ -24,11 +25,7 @@ class UpdateUserRequest extends FormRequest
                 }
             }],
             'notify_enabled' => ['nullable', 'boolean'],
-            'phone_number' => ['nullable', 'string', 'max:30', function ($attribute, $value, $fail) {
-                if ($value !== null && trim($value) !== '' && \App\Support\PhoneNumber::normalize($value) === null) {
-                    $fail('Nomor HP tidak valid. Gunakan format 0812… atau 62812….');
-                }
-            }],
+            'phone_number' => ['nullable', 'string', 'max:30', new AvailablePhoneNumber(optional($this->route('user'))->id)],
         ];
     }
 }

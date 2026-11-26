@@ -65,6 +65,46 @@ class UserPhoneNumberTest extends TestCase
         }
     }
 
+    public function test_a_number_used_by_another_user_is_rejected_whatever_its_format(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create(['username' => 'pemilik', 'is_active' => false]);
+        $owner->forceFill(['phone_number' => '628111222333'])->save();
+        $other = User::factory()->create();
+
+        foreach (['08111222333', '+62 811-1222-333', '628111222333'] as $i => $same) {
+            $this->actingAs($admin)->post('/users', [
+                'name' => 'Baru', 'username' => "baru{$i}", 'password' => 'secret123', 'is_active' => 1, 'phone_number' => $same,
+            ])->assertSessionHasErrors('phone_number');
+            $this->assertNull(User::where('username', "baru{$i}")->first());
+
+            $this->actingAs($admin)->put("/users/{$other->id}", [
+                'name' => $other->name, 'username' => $other->username, 'is_active' => 1, 'phone_number' => $same,
+            ])->assertSessionHasErrors('phone_number');
+            $this->assertNull($other->fresh()->phone_number);
+        }
+
+        $this->assertStringContainsString('pemilik', session('errors')->first('phone_number'));
+    }
+
+    public function test_a_user_keeps_their_own_number_and_empty_numbers_may_repeat(): void
+    {
+        $admin = $this->admin();
+        $owner = User::factory()->create();
+        $owner->forceFill(['phone_number' => '628111222333'])->save();
+
+        $this->actingAs($admin)->put("/users/{$owner->id}", [
+            'name' => 'Ganti Nama', 'username' => $owner->username, 'is_active' => 1, 'phone_number' => '08111222333',
+        ])->assertSessionHasNoErrors()->assertRedirect();
+        $this->assertSame('628111222333', $owner->fresh()->phone_number);
+
+        foreach (['kosong1', 'kosong2'] as $username) {
+            $this->actingAs($admin)->post('/users', [
+                'name' => $username, 'username' => $username, 'password' => 'secret123', 'is_active' => 1, 'phone_number' => '',
+            ])->assertSessionHasNoErrors()->assertRedirect();
+        }
+    }
+
     public function test_edit_form_saves_a_normalised_number_and_rejects_garbage(): void
     {
         $target = User::factory()->create();

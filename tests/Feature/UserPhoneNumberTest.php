@@ -33,6 +33,38 @@ class UserPhoneNumberTest extends TestCase
         $this->assertNull(PhoneNumber::normalize(null));
     }
 
+    public function test_contact_fields_are_rendered_inside_the_create_and_edit_forms(): void
+    {
+        $admin = $this->admin();
+        $target = User::factory()->create();
+
+        $pages = [
+            '/users/create' => route('users.store'),
+            "/users/{$target->id}" => route('users.update', $target),
+        ];
+
+        foreach ($pages as $url => $action) {
+            $html = $this->actingAs($admin)->get($url)->assertOk()->getContent();
+
+            // Anything printed outside @section would land in front of the layout.
+            $this->assertStringStartsWith('<!', ltrim($html), "{$url} prints content before the layout");
+
+            $dom = new \DOMDocument();
+            libxml_use_internal_errors(true);
+            $dom->loadHTML($html);
+            libxml_clear_errors();
+            $xpath = new \DOMXPath($dom);
+
+            foreach (['phone_number', 'telegram_chat_id', 'notify_enabled'] as $field) {
+                $this->assertGreaterThan(
+                    0,
+                    $xpath->query("//form[@action='{$action}']//input[@name='{$field}']")->length,
+                    "{$field} is not inside the form on {$url}"
+                );
+            }
+        }
+    }
+
     public function test_edit_form_saves_a_normalised_number_and_rejects_garbage(): void
     {
         $target = User::factory()->create();

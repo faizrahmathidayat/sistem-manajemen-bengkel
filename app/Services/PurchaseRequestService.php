@@ -248,9 +248,10 @@ class PurchaseRequestService
     }
 
     /**
-     * Hide a request that never produced a purchase order (soft delete: lines, approval history
-     * and the document number stay). Authorization is evaluated on the locked row, so a final
-     * approval that happened after the page was loaded still blocks it.
+     * Hide a request none of whose purchase orders was issued, together with its draft/cancelled
+     * orders (soft delete: lines, approval history and document numbers stay). Authorization is
+     * evaluated after locking the request and its orders, so an order issued after the page was
+     * loaded still blocks it.
      *
      * @throws AuthorizationException the actor may no longer delete it
      */
@@ -259,11 +260,19 @@ class PurchaseRequestService
         DB::transaction(function () use ($purchaseRequest, $actor) {
             $fresh = PurchaseRequest::whereKey($purchaseRequest->id)->lockForUpdate()->firstOrFail();
 
+            $orders = $fresh->purchaseOrders()->orderBy('id')->lockForUpdate()->get();
+
             if (! $actor->can('delete', $fresh)) {
                 throw new AuthorizationException('Permintaan ini tidak dapat dihapus.');
             }
 
-            $snapshot = ['number' => $fresh->number, 'status' => $fresh->status, 'total_amount' => (float) $fresh->total_amount];
+            $snapshot = [
+                'number' => $fresh->number, 'status' => $fresh->status, 'total_amount' => (float) $fresh->total_amount,
+                'purchase_orders' => $orders->pluck('number')->all(),
+            ];
+            foreach ($orders as $order) {
+                $order->delete();
+            }
             $fresh->update(['deleted_by' => $actor->id]);
             $fresh->delete();
 

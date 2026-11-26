@@ -152,6 +152,19 @@ class PurchaseOrderManagementTest extends TestCase
         $this->actingAs($buyer)->put("/purchase-orders/{$done->id}", ['notes' => 'x'])->assertStatus(405);
     }
 
+    public function test_the_print_button_is_hidden_on_a_cancelled_order_only(): void
+    {
+        $buyer = $this->buyer();
+
+        foreach ([PurchaseOrderStatus::DRAFT, PurchaseOrderStatus::ISSUED, PurchaseOrderStatus::PARTIALLY_RECEIVED, PurchaseOrderStatus::COMPLETED] as $status) {
+            $order = $this->makeOrder(['status' => $status]);
+            $this->actingAs($buyer)->get("/purchase-orders/{$order->id}")->assertOk()->assertSee('Cetak PO');
+        }
+
+        $cancelled = $this->makeOrder(['status' => PurchaseOrderStatus::CANCELLED]);
+        $this->actingAs($buyer)->get("/purchase-orders/{$cancelled->id}")->assertOk()->assertDontSee('Cetak PO');
+    }
+
     public function test_print_streams_a_pdf(): void
     {
         $order = $this->makeOrder();

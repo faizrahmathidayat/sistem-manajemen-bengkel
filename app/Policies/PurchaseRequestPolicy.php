@@ -5,6 +5,7 @@ namespace App\Policies;
 use App\Models\PurchaseRequest;
 use App\Models\User;
 use App\Services\PurchaseRequestService;
+use App\Support\PurchaseOrderStatus;
 use App\Support\PurchaseRequestStatus;
 
 class PurchaseRequestPolicy
@@ -71,12 +72,13 @@ class PurchaseRequestPolicy
             && $user->hasPermissionTo('approval_setting.manage');
     }
 
-    /** Only requests that never produced a purchase order may be deleted. */
+    /** Deletable while none of its purchase orders was ever left beyond draft / cancelled. */
     public function delete(User $user, PurchaseRequest $purchaseRequest): bool
     {
         return $user->hasPermissionTo('purchase_request.delete')
-            && $purchaseRequest->status !== PurchaseRequestStatus::APPROVED
-            && ! $purchaseRequest->purchaseOrders()->exists();
+            && ! $purchaseRequest->purchaseOrders()
+                ->whereNotIn('status', [PurchaseOrderStatus::DRAFT, PurchaseOrderStatus::CANCELLED])
+                ->exists();
     }
 
     protected function isSnapshotApprover(User $user, PurchaseRequest $purchaseRequest): bool

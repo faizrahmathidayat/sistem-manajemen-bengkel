@@ -258,6 +258,11 @@
                     </div>
                     <div class="modal-body">
                         <p class="small mb-0"><b>{{ $purchaseRequest->number }}</b> akan dihapus dan hilang dari daftar, approval, dan laporan. Tindakan ini tidak dapat dibatalkan dari aplikasi.</p>
+                        @if ($purchaseRequest->purchaseOrders->isNotEmpty())
+                            <div class="alert alert-warning small py-2 mt-2 mb-0">
+                                Pembelian berikut belum diterbitkan dan <b>ikut dihapus</b>: {{ $purchaseRequest->purchaseOrders->pluck('number')->implode(', ') }}.
+                            </div>
+                        @endif
                     </div>
                     <div class="modal-footer">
                         <button type="button" class="btn btn-outline-secondary btn-sm" data-bs-dismiss="modal">Kembali</button>

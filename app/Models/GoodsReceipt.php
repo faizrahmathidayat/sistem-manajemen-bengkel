@@ -30,7 +30,8 @@ class GoodsReceipt extends Model
 
     public function purchaseOrder()
     {
-        return $this->belongsTo(PurchaseOrder::class);
+        // Old receipts keep showing their order number even after the order was deleted with its request.
+        return $this->belongsTo(PurchaseOrder::class)->withTrashed();
     }
 
     public function lines()

@@ -120,6 +120,7 @@ class PurchaseOrderReportController extends Controller
         if ($filters['mode'] === 'detail') {
             $query = PurchaseOrderLine::query()
                 ->join('purchase_orders', 'purchase_orders.id', '=', 'purchase_order_lines.purchase_order_id')
+                ->whereNull('purchase_orders.deleted_at')
                 ->select('purchase_order_lines.*')
                 ->with(['purchaseOrder.branch', 'purchaseOrder.supplier', 'sparepartBranch.sparepart'])
                 ->when($filters['sparepartId'], fn ($q, $id) => $q->whereIn(

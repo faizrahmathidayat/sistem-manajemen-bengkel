@@ -46,11 +46,12 @@
                     <strong>No. Pembelian</strong>
                     <div>
                         @if ($goodsReceipt->purchaseOrder)
-                            @can('view', $goodsReceipt->purchaseOrder)
+                            @if (! $goodsReceipt->purchaseOrder->trashed() && auth()->user()->can('view', $goodsReceipt->purchaseOrder))
                                 <a href="{{ route('purchase-orders.show', $goodsReceipt->purchaseOrder) }}"><code>{{ $goodsReceipt->purchaseOrder->number }}</code></a>
                             @else
                                 <code>{{ $goodsReceipt->purchaseOrder->number }}</code>
-                            @endcan
+                                @if ($goodsReceipt->purchaseOrder->trashed())<span class="text-muted small">(sudah dihapus)</span>@endif
+                            @endif
                         @else
                             - <span class="text-muted small">(data lama)</span>
                         @endif

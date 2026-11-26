@@ -6,10 +6,11 @@ use App\Models\Concerns\HasAudit;
 use App\Support\PurchaseOrderStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Database\Eloquent\SoftDeletes;
 
 class PurchaseOrder extends Model
 {
-    use HasFactory, HasAudit;
+    use HasFactory, HasAudit, SoftDeletes;
 
     protected $fillable = [
         'number', 'purchase_request_id', 'supplier_id', 'supplier_account_number', 'branch_id', 'order_date', 'status',

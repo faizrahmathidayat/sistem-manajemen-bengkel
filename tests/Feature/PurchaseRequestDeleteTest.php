@@ -68,30 +68,98 @@ class PurchaseRequestDeleteTest extends TestCase
         $this->assertSame(4, AuditLog::where('event', AuditEvent::PURCHASE_REQUEST_DELETED)->count());
     }
 
-    public function test_a_request_that_has_a_purchase_order_cannot_be_deleted(): void
+    /** An approved request with one draft order per supplier (two suppliers). */
+    protected function approvedWithOrders(): PurchaseRequest
     {
-        $deleter = $this->holder(['purchase_request.delete']);
-        $request = $this->request_(PurchaseRequestStatus::APPROVED);
+        $bks = $this->makeBranch('BKS');
+        $request = $this->makePurchaseRequest($bks, [
+            ['sparepart_branch_id' => $this->makeSparepartBranch($bks)->id, 'qty' => 2, 'supplier_id' => $this->makeSupplier()->id, 'unit_price' => 1000],
+            ['sparepart_branch_id' => $this->makeSparepartBranch($bks)->id, 'qty' => 3, 'supplier_id' => $this->makeSupplier()->id, 'unit_price' => 2000],
+        ]);
+        $request->update(['status' => PurchaseRequestStatus::APPROVED]);
         (new PurchaseOrderGenerator())->generateFor($request);
 
-        $this->actingAs($deleter)->delete("/purchase-requests/{$request->id}")->assertForbidden();
-        $this->actingAs($deleter)->get("/purchase-requests/{$request->id}")->assertOk()->assertDontSee('Hapus Permintaan');
+        return $request->fresh('purchaseOrders');
+    }
 
-        try {
-            app(PurchaseRequestService::class)->delete($request, $deleter);
-            $this->fail('The service must refuse as well.');
-        } catch (\Illuminate\Auth\Access\AuthorizationException | \DomainException $e) {
-            $this->assertNotNull(PurchaseRequest::find($request->id));
+    public function test_a_request_with_an_issued_or_received_order_cannot_be_deleted(): void
+    {
+        $deleter = $this->holder(['purchase_request.delete']);
+
+        foreach (['issued', 'partially_received', 'completed'] as $status) {
+            $request = $this->approvedWithOrders();
+            $request->purchaseOrders->last()->update(['status' => $status]); // the other one is still a draft
+
+            $this->actingAs($deleter)->delete("/purchase-requests/{$request->id}")->assertForbidden();
+            $this->actingAs($deleter)->get("/purchase-requests/{$request->id}")->assertOk()->assertDontSee('Hapus Permintaan');
+
+            try {
+                app(PurchaseRequestService::class)->delete($request, $deleter);
+                $this->fail("The service must refuse as well ({$status}).");
+            } catch (\Illuminate\Auth\Access\AuthorizationException $e) {
+                $this->assertNotNull(PurchaseRequest::find($request->id));
+                $this->assertSame(2, $request->purchaseOrders()->count());
+            }
         }
     }
 
-    public function test_a_purchase_order_created_after_the_page_was_loaded_still_blocks_the_delete(): void
+    public function test_an_approved_request_whose_orders_were_never_issued_is_deleted_with_them(): void
+    {
+        $deleter = $this->holder(['purchase_request.delete', 'purchase_order.view', 'report.purchase_order.view']);
+        $request = $this->approvedWithOrders();
+        $request->purchaseOrders->last()->update(['status' => 'cancelled']); // draft + cancelled
+        $numbers = $request->purchaseOrders->pluck('number')->all();
+        $orderId = $request->purchaseOrders->first()->id;
+
+        $this->actingAs($deleter)->get("/purchase-requests/{$request->id}")
+            ->assertOk()->assertSee('Hapus Permintaan')->assertSee('ikut dihapus');
+        $this->actingAs($deleter)->delete("/purchase-requests/{$request->id}")->assertRedirect(route('purchase-requests.index'));
+
+        $this->assertNull(PurchaseRequest::find($request->id));
+        $this->assertSame(0, \App\Models\PurchaseOrder::whereIn('number', $numbers)->count());
+        $this->assertSame(2, \App\Models\PurchaseOrder::onlyTrashed()->whereIn('number', $numbers)->count());
+        $log = AuditLog::where('event', AuditEvent::PURCHASE_REQUEST_DELETED)->firstOrFail();
+        $this->assertEqualsCanonicalizing($numbers, $log->old_values['purchase_orders']);
+
+        $this->flushSession();
+        $this->actingAs($deleter)->get("/purchase-orders/{$orderId}")->assertNotFound();
+        $pages = ['/purchase-orders', '/reports/purchase-orders?mode=rekap', '/reports/purchase-orders?mode=detail'];
+        foreach ($pages as $url) {
+            $response = $this->actingAs($deleter)->get($url)->assertOk();
+            foreach ($numbers as $number) {
+                $response->assertDontSee($number);
+            }
+        }
+        $this->actingAs($deleter)->get('/reports/purchase-orders?mode=supplier')->assertOk()
+            ->assertDontSee($request->purchaseOrders->first()->supplier->name);
+    }
+
+    public function test_a_cancelled_receipt_of_a_deleted_order_still_shows_the_order_number_without_a_link(): void
+    {
+        $deleter = $this->holder(['purchase_request.delete', 'purchase_order.view']);
+        $request = $this->approvedWithOrders();
+        $order = $request->purchaseOrders->first();
+        $order->update(['status' => 'cancelled']);
+        $receipt = \App\Models\GoodsReceipt::create([
+            'number' => 'PB/BKS/202611/00077', 'branch_id' => $order->branch_id, 'purchase_order_id' => $order->id,
+            'receipt_date' => '2026-11-26', 'status' => 'cancelled',
+        ]);
+        $this->grantBranch($deleter, $order->branch, 'receipt.view');
+        $this->actingAs($deleter)->delete("/purchase-requests/{$request->id}")->assertRedirect();
+        $this->flushSession();
+
+        $viewer = User::find($deleter->id);
+        $this->actingAs($viewer)->get("/goods-receipts/{$receipt->id}")->assertOk()
+            ->assertSee($order->number)
+            ->assertDontSee(route('purchase-orders.show', $order->id), false);
+        $this->actingAs($viewer)->get('/goods-receipts')->assertOk()->assertSee($order->number);
+    }
+
+    public function test_an_order_issued_after_the_page_was_loaded_still_blocks_the_delete(): void
     {
         $deleter = $this->holder(['purchase_request.delete']);
-        $stale = $this->request_(PurchaseRequestStatus::WAITING_APPROVAL);
-        $fresh = PurchaseRequest::find($stale->id);
-        $fresh->update(['status' => PurchaseRequestStatus::APPROVED]);
-        (new PurchaseOrderGenerator())->generateFor($fresh);
+        $stale = $this->approvedWithOrders();
+        $stale->purchaseOrders()->first()->update(['status' => 'issued']);
 
         $this->expectException(\Illuminate\Auth\Access\AuthorizationException::class);
         app(PurchaseRequestService::class)->delete($stale, $deleter);

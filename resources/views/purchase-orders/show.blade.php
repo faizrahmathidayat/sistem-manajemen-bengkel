@@ -11,9 +11,11 @@
         </div>
         <div class="heading-actions">
             <a href="{{ route('purchase-orders.index') }}" class="btn btn-outline-secondary btn-sm"><i class="bi bi-arrow-left"></i> Kembali</a>
-            @can('print', $purchaseOrder)
-                <a href="{{ route('purchase-orders.print', $purchaseOrder) }}" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer"></i> Cetak PO</a>
-            @endcan
+            @if ($purchaseOrder->status !== \App\Support\PurchaseOrderStatus::CANCELLED)
+                @can('print', $purchaseOrder)
+                    <a href="{{ route('purchase-orders.print', $purchaseOrder) }}" target="_blank" class="btn btn-outline-secondary btn-sm"><i class="bi bi-printer"></i> Cetak PO</a>
+                @endcan
+            @endif
             @if (in_array($purchaseOrder->status, \App\Support\PurchaseOrderStatus::RECEIVABLE, true) && auth()->user()->hasPermissionToInBranch('receipt.create', $purchaseOrder->branch_id))
                 <a href="{{ route('goods-receipts.create', ['purchase_order_id' => $purchaseOrder->id]) }}" class="btn btn-primary btn-sm"><i class="bi bi-truck"></i> Terima Barang</a>
             @endif

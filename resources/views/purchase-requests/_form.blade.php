@@ -155,9 +155,17 @@
         return String($(row.querySelector('.pr-sparepart-select')).val() || '');
     }
 
-    function fillLine(row, item) {
+    // A fresh option each time: Select2 caches an option's label, so editing its text would not show.
+    function setSparepart(row, id, text) {
         const select = row.querySelector('.pr-sparepart-select');
-        $(select).append(new Option(item.text, item.id, true, true)).trigger('change');
+        Array.from(select.options)
+            .filter(function (option) { return option.value === String(id); })
+            .forEach(function (option) { option.remove(); });
+        $(select).append(new Option(text, id, true, true)).trigger('change');
+    }
+
+    function fillLine(row, item) {
+        setSparepart(row, item.id, item.text);
         row.querySelector('.pr-stock').textContent = formatStock(item);
     }
 
@@ -197,21 +205,41 @@
         const rows = lines.map(function (line) {
             const row = addLine();
             row.querySelector('.pr-qty').value = line.qty;
-            params.append('ids[]', line.sparepart_branch_id);
+            if (line.sparepart_branch_id) {
+                // The row holds its sparepart from the start, so a slow or failed lookup never drops it.
+                setSparepart(row, line.sparepart_branch_id, 'Memuat...');
+                params.append('ids[]', line.sparepart_branch_id);
+            }
             return row;
         });
+
+        // Rows the user has since removed or given another sparepart are left alone.
+        function eachPendingRow(callback) {
+            lines.forEach(function (line, index) {
+                const id = String(line.sparepart_branch_id || '');
+                if (id && rows[index].isConnected && selectedId(rows[index]) === id) callback(rows[index], id);
+            });
+        }
 
         loadingLines = true;
         loadingEl.classList.remove('d-none');
         refreshButtons();
         try {
             const response = await fetch(endpoint + '?' + params, { headers: { Accept: 'application/json' } });
+            if (!response.ok) throw new Error('lookup failed');
             const items = await response.json();
             const byId = new Map(items.map(function (item) { return [String(item.id), item]; }));
-            lines.forEach(function (line, index) {
-                const item = byId.get(String(line.sparepart_branch_id));
-                if (item && rows[index].isConnected) fillLine(rows[index], item);
+            eachPendingRow(function (row, id) {
+                if (byId.has(id)) fillLine(row, byId.get(id));
+                else setSparepart(row, id, 'Sparepart tidak ditemukan (ID ' + id + ')');
             });
+        } catch (error) {
+            let failed = false;
+            eachPendingRow(function (row, id) {
+                failed = true;
+                setSparepart(row, id, 'Gagal dimuat (ID ' + id + ')');
+            });
+            if (failed) showImportErrors(['Nama dan stok sparepart gagal dimuat. Baris Anda tetap ada dan bisa disimpan.']);
         } finally {
             loadingLines = false;
             loadingEl.classList.add('d-none');

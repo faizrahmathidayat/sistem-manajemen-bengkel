@@ -229,12 +229,6 @@ class PurchaseRequestManagementTest extends TestCase
         $this->getJson('/purchase-requests/lookup/spareparts?q=OLI')->assertStatus(400);
     }
 
-    protected function setStock(\App\Models\SparepartBranch $sparepartBranch, float $onHand, float $minimum, float $reserved = 0): void
-    {
-        SparepartBranchStock::where('sparepart_branch_id', $sparepartBranch->id)->update(['on_hand_qty' => $onHand, 'reserved_qty' => $reserved]);
-        $sparepartBranch->update(['minimum_stock' => $minimum]);
-    }
-
     public function test_store_only_accepts_spareparts_whose_stock_is_below_the_minimum(): void
     {
         $bks = $this->makeBranch('BKS');

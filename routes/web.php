@@ -210,6 +210,8 @@ Route::middleware(['auth'])->group(function () {
         Route::get('/', [PurchaseRequestController::class, 'index'])->name('index');
         Route::get('/create', [PurchaseRequestController::class, 'create'])->name('create');
         Route::get('/lookup/spareparts', [PurchaseRequestController::class, 'lookupSpareparts'])->name('lookup.spareparts');
+        Route::get('/import-template', [PurchaseRequestController::class, 'downloadImportTemplate'])->name('import-template');
+        Route::post('/import-lines', [PurchaseRequestController::class, 'importLines'])->name('import-lines');
         Route::post('/', [PurchaseRequestController::class, 'store'])->name('store');
         Route::get('/{purchaseRequest}', [PurchaseRequestController::class, 'show'])->name('show');
         Route::get('/{purchaseRequest}/edit', [PurchaseRequestController::class, 'edit'])->name('edit');

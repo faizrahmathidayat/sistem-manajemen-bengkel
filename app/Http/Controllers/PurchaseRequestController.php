@@ -3,12 +3,15 @@
 namespace App\Http\Controllers;
 
 use App\Exceptions\ApprovalChainException;
+use App\Exports\PurchaseRequestLineImportTemplateExport;
 use App\Http\Requests\ApprovePurchaseRequestRequest;
 use App\Http\Requests\AssignPurchaseRequestSuppliersRequest;
 use App\Http\Requests\CancelPurchaseRequestRequest;
+use App\Http\Requests\ImportPurchaseRequestLinesRequest;
 use App\Http\Requests\RejectPurchaseRequestRequest;
 use App\Http\Requests\StorePurchaseRequestRequest;
 use App\Http\Requests\UpdatePurchaseRequestRequest;
+use App\Imports\PurchaseRequestLinesImport;
 use App\Models\Branch;
 use App\Models\PurchaseRequest;
 use App\Models\SparepartBranch;
@@ -26,6 +29,7 @@ use Illuminate\Auth\Access\AuthorizationException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
+use Maatwebsite\Excel\Facades\Excel;
 
 class PurchaseRequestController extends Controller
 {
@@ -78,6 +82,28 @@ class PurchaseRequestController extends Controller
         }
 
         return view('purchase-requests.create', compact('branches'));
+    }
+
+    public function downloadImportTemplate()
+    {
+        abort_if(auth()->user()->branchesWithPermission('purchase_request.create')->isEmpty(), 403);
+
+        return Excel::download(new PurchaseRequestLineImportTemplateExport(), 'template-import-permintaan-barang.xlsx');
+    }
+
+    /** Parses an Excel file into form lines; nothing is saved until the form itself is saved. */
+    public function importLines(ImportPurchaseRequestLinesRequest $request)
+    {
+        $data = $request->validated();
+
+        $import = new PurchaseRequestLinesImport((int) $data['branch_id']);
+        Excel::import($import, $data['file']);
+
+        if (! empty($import->errors)) {
+            return response()->json(['errors' => $import->errors], 422);
+        }
+
+        return response()->json(['lines' => $import->lines]);
     }
 
     public function store(StorePurchaseRequestRequest $request)

@@ -8,6 +8,7 @@ use App\Models\Branch;
 use App\Models\PurchaseRequest;
 use App\Models\Sparepart;
 use App\Models\SparepartBranch;
+use App\Models\SparepartBranchStock;
 use App\Models\PurchaseOrder;
 use App\Models\Supplier;
 use App\Models\User;
@@ -33,6 +34,12 @@ trait MakesProcurementData
             ['sparepart_id' => $sparepart->id, 'branch_id' => $branch->id],
             ['selling_price' => $price, 'minimum_stock' => 10]
         );
+    }
+
+    protected function setStock(\App\Models\SparepartBranch $sparepartBranch, float $onHand, float $minimum, float $reserved = 0): void
+    {
+        SparepartBranchStock::where('sparepart_branch_id', $sparepartBranch->id)->update(['on_hand_qty' => $onHand, 'reserved_qty' => $reserved]);
+        $sparepartBranch->update(['minimum_stock' => $minimum]);
     }
 
     protected function makeSupplier(?string $code = null, array $overrides = []): Supplier

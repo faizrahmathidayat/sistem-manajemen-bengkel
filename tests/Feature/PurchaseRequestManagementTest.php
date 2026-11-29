@@ -245,7 +245,7 @@ class PurchaseRequestManagementTest extends TestCase
         $this->setStock($below, 3, 10);
         $this->setStock($atMinimum, 10, 10);
         $this->setStock($above, 25, 10);
-        $this->setStock($noMinimum, 0, 0);
+        $this->setStock($noMinimum, 1, 0);
         $owner = $this->requester($bks);
 
         foreach ([$atMinimum, $above, $noMinimum] as $blocked) {
@@ -340,7 +340,9 @@ class PurchaseRequestManagementTest extends TestCase
         $bks = $this->makeBranch('BKS');
 
         $this->actingAs($this->requester($bks))->get('/purchase-requests/create')
-            ->assertOk()->assertSee('stok di bawah stok minimal');
+            ->assertOk()
+            ->assertSee('stok tersedia di bawah stok minimal')
+            ->assertSee('hanya saat stok tersedianya habis');
     }
 
     /**
@@ -396,5 +398,87 @@ class PurchaseRequestManagementTest extends TestCase
         $lines = $request->fresh()->lines;
         $this->assertCount(1, $lines);
         $this->assertSame($old->id, (int) $lines->first()->sparepart_branch_id);
+    }
+
+    public function test_zero_minimum_items_can_be_requested_only_when_available_stock_is_empty(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $owner = $this->requester($bks);
+
+        // [on hand, reserved, allowed] — allowed cases first so session errors do not carry over
+        foreach ([[0, 0, true], [5, 5, true], [3, 0, false]] as $i => [$onHand, $reserved, $allowed]) {
+            $sp = $this->makeSparepartBranch($bks, 'NOL-' . $i);
+            $this->setStock($sp, $onHand, 0, $reserved);
+            $response = $this->actingAs($owner)->post('/purchase-requests', $this->payload($bks, [
+                ['sparepart_branch_id' => $sp->id, 'qty' => 1],
+            ]));
+            $allowed ? $response->assertSessionHasNoErrors() : $response->assertSessionHasErrors('lines.0.sparepart_branch_id');
+        }
+
+        $this->assertSame(2, PurchaseRequest::count());
+        $this->assertSame(
+            'Stok tersedia 3 belum habis. Barang dengan stok minimal 0 hanya dapat diminta saat stok tersedianya habis.',
+            session('errors')->first('lines.0.sparepart_branch_id')
+        );
+        // The database forbids negative available stock (ck_stock_nonnegative); the rule still allows it.
+        $this->assertNull(\App\Support\PurchaseRequestStockRule::violation(-1, 0));
+    }
+
+    public function test_sparepart_search_applies_both_stock_rules(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        [$empty, $stocked, $below, $above] = array_map(fn ($n) => $this->makeSparepartBranch($bks, 'CARI-' . $n), [1, 2, 3, 4]);
+        $this->setStock($empty, 0, 0);
+        $this->setStock($stocked, 3, 0);
+        $this->setStock($below, 2, 10);
+        $this->setStock($above, 40, 10);
+
+        $json = $this->actingAs($this->requester($bks))
+            ->getJson('/purchase-requests/lookup/spareparts?branch_id=' . $bks->id . '&q=CARI')->assertOk()->json();
+
+        $this->assertEqualsCanonicalizing([$empty->id, $below->id], array_column($json, 'id'));
+    }
+
+    public function test_update_applies_the_zero_minimum_rule(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $old = $this->makeSparepartBranch($bks);
+        $stocked = $this->makeSparepartBranch($bks);
+        $empty = $this->makeSparepartBranch($bks);
+        $this->setStock($old, 1, 10);
+        $this->setStock($stocked, 3, 0);
+        $this->setStock($empty, 0, 0);
+        $owner = $this->requester($bks);
+        $request = $this->actingAs($owner)->makePurchaseRequest($bks, [['sparepart_branch_id' => $old->id, 'qty' => 2]]);
+
+        $this->put("/purchase-requests/{$request->id}", [
+            'request_date' => '2026-11-14',
+            'lines' => [['sparepart_branch_id' => $stocked->id, 'qty' => 2]],
+        ])->assertSessionHasErrors('lines.0.sparepart_branch_id');
+        $this->assertSame($old->id, (int) $request->fresh()->lines->first()->sparepart_branch_id);
+
+        session()->forget('errors');
+        $this->put("/purchase-requests/{$request->id}", [
+            'request_date' => '2026-11-14',
+            'lines' => [['sparepart_branch_id' => $empty->id, 'qty' => 2]],
+        ])->assertSessionHasNoErrors();
+        $this->assertSame($empty->id, (int) $request->fresh()->lines->first()->sparepart_branch_id);
+    }
+
+    public function test_store_rechecks_the_zero_minimum_rule_inside_the_transaction(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $sp = $this->makeSparepartBranch($bks);
+        $this->setStock($sp, 0, 0);
+        $owner = $this->requester($bks);
+
+        $this->raiseStockWhen('document_number_sequences', 4);
+        $this->actingAs($owner)->post('/purchase-requests', $this->payload($bks, [
+            ['sparepart_branch_id' => $sp->id, 'qty' => 5],
+        ]))->assertSessionHasErrors('lines.0.sparepart_branch_id');
+
+        // The message must name the stock read inside the transaction (4), not the one validation saw (0).
+        $this->assertStringContainsString('Stok tersedia 4 belum habis', session('errors')->first('lines.0.sparepart_branch_id'));
+        $this->assertSame(0, PurchaseRequest::count());
     }
 }

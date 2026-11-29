@@ -324,10 +324,10 @@ class PurchaseRequestController extends Controller
                 return response()->json([]);
             }
             $escaped = addcslashes($term, '%_\\');
-            // Only items whose available stock fell below the minimum can be requested.
+            // Only items that ran low can be requested.
             $query->where('is_active', true)
                 ->whereHas('stock', function ($inner) {
-                    $inner->whereRaw('sparepart_branch_stocks.on_hand_qty - sparepart_branch_stocks.reserved_qty < sparepart_branches.minimum_stock');
+                    PurchaseRequestStockRule::constrain($inner);
                 })
                 ->whereHas('sparepart', function ($inner) use ($escaped) {
                     $inner->where('name', 'like', "%{$escaped}%")->orWhere('code', 'like', "%{$escaped}%");

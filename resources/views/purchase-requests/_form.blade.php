@@ -53,7 +53,7 @@
         <div>
             <h2 class="h5 mb-1 section-title"><i class="bi bi-nut"></i><span>Barang yang Diminta</span></h2>
             <p class="text-muted mb-0 small">Supplier dan harga ditentukan oleh Kepala Gudang pada tahap berikutnya.</p>
-            <p class="text-muted mb-0 small"><i class="bi bi-info-circle"></i> Hanya barang dengan stok di bawah stok minimal yang dapat diminta (stok tersedia = stok fisik dikurangi yang sudah dipesan PKB).</p>
+            <p class="text-muted mb-0 small"><i class="bi bi-info-circle"></i> Barang dapat diminta jika stok tersedia di bawah stok minimal. Untuk barang dengan stok minimal 0, hanya saat stok tersedianya habis. (Stok tersedia = stok fisik dikurangi yang sudah dipesan PKB.)</p>
         </div>
         <button type="button" class="btn btn-outline-primary btn-sm" id="addPrLine" disabled>+ Tambah Sparepart</button>
     </div>

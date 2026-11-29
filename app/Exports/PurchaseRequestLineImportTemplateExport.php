@@ -27,7 +27,8 @@ class PurchaseRequestLineImportTemplateExport implements FromArray, WithHeadings
     /** Codes stay text, so Excel does not drop the leading zeros of an all-digit code. */
     public function columnFormats(): array
     {
-        return ['A' => NumberFormat::FORMAT_TEXT];
+        // 'A:A' styles the whole column; 'A' alone would only reach the rows filled above.
+        return ['A:A' => NumberFormat::FORMAT_TEXT];
     }
 
     public function styles(Worksheet $sheet)

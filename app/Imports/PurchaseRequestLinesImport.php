@@ -7,9 +7,10 @@ use App\Support\PurchaseRequestStockRule;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
 use Maatwebsite\Excel\Concerns\WithHeadingRow;
+use Maatwebsite\Excel\Concerns\WithMultipleSheets;
 
 /** Reads the purchase request form's Excel file. Nothing is saved; the form saves the lines. */
-class PurchaseRequestLinesImport implements ToCollection, WithHeadingRow
+class PurchaseRequestLinesImport implements ToCollection, WithHeadingRow, WithMultipleSheets
 {
     public const MAX_ROWS = 100;
     public const MAX_QTY = 999999999;
@@ -25,6 +26,12 @@ class PurchaseRequestLinesImport implements ToCollection, WithHeadingRow
     public function __construct(int $branchId)
     {
         $this->branchId = $branchId;
+    }
+
+    /** Only the first sheet holds the lines; extra sheets (notes, lists) are ignored. */
+    public function sheets(): array
+    {
+        return [0 => $this];
     }
 
     public function collection(Collection $rows)
@@ -57,7 +64,7 @@ class PurchaseRequestLinesImport implements ToCollection, WithHeadingRow
 
             $rowNumber = $index + 2;
             $code = trim((string) ($row['kode_sparepart'] ?? ''));
-            $qtyRaw = trim((string) ($row['qty_diminta'] ?? ''));
+            $qtyRaw = $row['qty_diminta'] ?? null;
 
             if ($code === '') {
                 $this->errors[] = "Baris {$rowNumber}: Kode sparepart harus diisi.";
@@ -111,12 +118,19 @@ class PurchaseRequestLinesImport implements ToCollection, WithHeadingRow
         }
     }
 
-    private function qtyViolation(string $qty): ?string
+    /** @param mixed $raw the cell value: a number for numeric cells, a string for text cells */
+    private function qtyViolation($raw): ?string
     {
+        $qty = trim((string) $raw);
+
         if ($qty === '') {
             return 'Qty diminta harus diisi.';
         }
-        if (! is_numeric($qty)) {
+        // In a text cell "1.000" means a thousand to the person typing it but 1 to PHP: refuse, never guess.
+        if (is_string($raw) && preg_match('/^-?\d+([.,]\d+)+$/', $qty)) {
+            return 'Qty diminta harus ditulis tanpa titik atau koma (mis. 1000).';
+        }
+        if (! is_numeric($qty) || (is_string($raw) && ! preg_match('/^-?\d+$/', $qty))) {
             return 'Qty diminta harus berupa angka.';
         }
         if (floor((float) $qty) !== (float) $qty) {

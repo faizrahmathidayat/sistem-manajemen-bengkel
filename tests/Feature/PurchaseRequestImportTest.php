@@ -9,6 +9,9 @@ use App\Models\SparepartBranchStock;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Maatwebsite\Excel\Facades\Excel;
+use PhpOffice\PhpSpreadsheet\Cell\DataType;
+use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Style\NumberFormat;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -29,13 +32,17 @@ class PurchaseRequestImportTest extends TestCase
         return [$branch, User::find($user->id)];
     }
 
-    protected function makeUploadedXlsx(array $rows, array $headings = ['Kode Sparepart', 'Qty Diminta']): UploadedFile
+    protected function makeUploadedXlsx(array $rows, array $headings = ['Kode Sparepart', 'Qty Diminta'], ?callable $customize = null): UploadedFile
     {
         $spreadsheet = new Spreadsheet();
         $sheet = $spreadsheet->getActiveSheet();
         // strictNullComparison=true so a literal 0 is written as a real zero, not an empty cell.
         $sheet->fromArray($headings, null, 'A1', true);
         $sheet->fromArray($rows, null, 'A2', true);
+        if ($customize) {
+            $customize($spreadsheet);
+            $spreadsheet->setActiveSheetIndex(0);
+        }
 
         $path = tempnam(sys_get_temp_dir(), 'purchase_request_import') . '.xlsx';
         (new Xlsx($spreadsheet))->save($path);
@@ -172,7 +179,53 @@ class PurchaseRequestImportTest extends TestCase
         $response->assertOk();
         $response->assertHeader('content-type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         $this->assertStringContainsString('template-import-permintaan-barang.xlsx', $response->headers->get('content-disposition'));
-        $this->assertSame(['A' => NumberFormat::FORMAT_TEXT], (new PurchaseRequestLineImportTemplateExport())->columnFormats());
+
+        // Open the generated file: the whole code column must be text, not only the filled rows.
+        $path = tempnam(sys_get_temp_dir(), 'purchase_request_template') . '.xlsx';
+        file_put_contents($path, Excel::raw(new PurchaseRequestLineImportTemplateExport(), \Maatwebsite\Excel\Excel::XLSX));
+        $book = IOFactory::load($path);
+        $column = $book->getActiveSheet()->getColumnDimension('A');
+        $this->assertSame(
+            NumberFormat::FORMAT_TEXT,
+            $book->getCellXfByIndex($column->getXfIndex())->getNumberFormat()->getFormatCode()
+        );
+    }
+
+    public function test_only_the_first_sheet_is_imported(): void
+    {
+        [$branch, $user] = $this->setUpRequester();
+        $item = $this->makeSparepartBranch($branch, 'OLI-01');
+        $this->makeSparepartBranch($branch, 'OLI-02');
+
+        $file = $this->makeUploadedXlsx([['OLI-01', 3]], ['Kode Sparepart', 'Qty Diminta'], function (Spreadsheet $book) {
+            $book->createSheet(); // an empty extra sheet
+            $book->createSheet()->fromArray([['Kode Sparepart', 'Qty Diminta'], ['OLI-02', 9], ['bukan data', 'x']], null, 'A1');
+        });
+
+        $lines = $this->import($user, $branch, $file)->assertOk()->json('lines');
+
+        $this->assertSame([$item->id], array_column($lines, 'sparepart_branch_id'));
+    }
+
+    public function test_text_quantities_with_separators_or_exponents_are_refused_not_reinterpreted(): void
+    {
+        [$branch, $user] = $this->setUpRequester();
+        foreach (['A-1', 'A-2', 'A-3'] as $code) {
+            $this->makeSparepartBranch($branch, $code);
+        }
+
+        $file = $this->makeUploadedXlsx([['A-1', 1], ['A-2', 1], ['A-3', 1]], ['Kode Sparepart', 'Qty Diminta'], function (Spreadsheet $book) {
+            // Real text cells: a plain write would turn these strings into numbers.
+            foreach (['B2' => '1.000', 'B3' => '10,5', 'B4' => '1e3'] as $cell => $text) {
+                $book->getActiveSheet()->setCellValueExplicit($cell, $text, DataType::TYPE_STRING);
+            }
+        });
+
+        $this->import($user, $branch, $file)->assertStatus(422)->assertExactJson(['errors' => [
+            'Baris 2: Qty diminta harus ditulis tanpa titik atau koma (mis. 1000).',
+            'Baris 3: Qty diminta harus ditulis tanpa titik atau koma (mis. 1000).',
+            'Baris 4: Qty diminta harus berupa angka.',
+        ]]);
     }
 
     public function test_template_is_forbidden_without_permission(): void

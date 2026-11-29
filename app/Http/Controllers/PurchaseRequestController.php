@@ -363,7 +363,8 @@ class PurchaseRequestController extends Controller
         return response()->json(
             $query->get()
                 ->sortBy(fn (SparepartBranch $sb) => $sb->sparepart->name)
-                ->take(20)
+                // Only the search is capped; resolving by ids must return every line of the form.
+                ->when(empty($ids), fn ($items) => $items->take(20))
                 ->map(fn (SparepartBranch $sb) => [
                     'id' => $sb->id,
                     'text' => $sb->sparepart->code . ' — ' . $sb->sparepart->name,

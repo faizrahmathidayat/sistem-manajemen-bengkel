@@ -475,4 +475,53 @@ class PurchaseRequestManagementTest extends TestCase
         $this->assertStringContainsString('Stok tersedia 4 belum habis', session('errors')->first('lines.0.sparepart_branch_id'));
         $this->assertSame(0, PurchaseRequest::count());
     }
+
+    public function test_create_and_edit_pages_offer_the_excel_import(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $owner = $this->requester($bks);
+        $request = $this->actingAs($owner)->makePurchaseRequest($bks, [
+            ['sparepart_branch_id' => $this->makeSparepartBranch($bks)->id, 'qty' => 1],
+        ]);
+
+        foreach (['/purchase-requests/create', "/purchase-requests/{$request->id}/edit"] as $url) {
+            $this->get($url)->assertOk()
+                ->assertSee('Download Template')
+                ->assertSee('Import Baris')
+                ->assertSee(route('purchase-requests.import-template'), false);
+        }
+    }
+
+    public function test_a_refused_save_hands_the_lines_back_as_a_list_even_when_row_numbers_have_gaps(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $a = $this->makeSparepartBranch($bks);
+        $b = $this->makeSparepartBranch($bks);
+        $owner = $this->requester($bks);
+
+        // Row numbers do not start at 0 once a row was removed or the Excel import replaced one.
+        $this->actingAs($owner)->from('/purchase-requests/create')->followingRedirects()
+            ->post('/purchase-requests', $this->payload($bks, [
+                4 => ['sparepart_branch_id' => $a->id, 'qty' => 0],
+                5 => ['sparepart_branch_id' => $b->id, 'qty' => 2],
+            ]))
+            ->assertOk()
+            ->assertSee('const initialLines = [{"sparepart_branch_id":' . $a->id, false);
+    }
+
+    public function test_lookup_by_ids_returns_every_requested_line_but_search_stays_capped(): void
+    {
+        $bks = $this->makeBranch('BKS');
+        $ids = [];
+        for ($i = 1; $i <= 25; $i++) {
+            $ids[] = $this->makeSparepartBranch($bks, 'BANYAK-' . $i)->id;
+        }
+        $owner = $this->requester($bks);
+        $base = '/purchase-requests/lookup/spareparts?branch_id=' . $bks->id;
+
+        $resolved = $this->actingAs($owner)->getJson($base . '&' . http_build_query(['ids' => $ids]))->assertOk()->json();
+        $this->assertEqualsCanonicalizing($ids, array_column($resolved, 'id'));
+
+        $this->assertCount(20, $this->getJson($base . '&q=BANYAK')->assertOk()->json());
+    }
 }

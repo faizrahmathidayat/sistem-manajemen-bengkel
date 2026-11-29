@@ -5,7 +5,8 @@
 
 @php
     $isEdit = isset($purchaseRequest);
-    $initialLines = old('lines', $existingLines ?? []);
+    // Always a list: old input keeps the form's row numbers, which have gaps once a row was removed.
+    $initialLines = array_values((array) old('lines', $existingLines ?? []));
     $initialBranchId = $isEdit ? $purchaseRequest->branch_id : (old('branch_id') ?: ($branches->count() === 1 ? $branches->first()->id : null));
 @endphp
 
@@ -49,14 +50,25 @@
 </div>
 
 <div class="panel mb-3">
-    <div class="panel-header d-flex justify-content-between align-items-start">
+    <div class="panel-header d-flex flex-wrap justify-content-between align-items-start gap-2">
         <div>
             <h2 class="h5 mb-1 section-title"><i class="bi bi-nut"></i><span>Barang yang Diminta</span></h2>
             <p class="text-muted mb-0 small">Supplier dan harga ditentukan oleh Kepala Gudang pada tahap berikutnya.</p>
             <p class="text-muted mb-0 small"><i class="bi bi-info-circle"></i> Barang dapat diminta jika stok tersedia di bawah stok minimal. Untuk barang dengan stok minimal 0, hanya saat stok tersedianya habis. (Stok tersedia = stok fisik dikurangi yang sudah dipesan PKB.)</p>
         </div>
-        <button type="button" class="btn btn-outline-primary btn-sm" id="addPrLine" disabled>+ Tambah Sparepart</button>
+        <div class="d-flex flex-wrap gap-2">
+            <a href="{{ route('purchase-requests.import-template') }}" download class="btn btn-outline-secondary btn-sm">
+                <i class="bi bi-download"></i> Download Template
+            </a>
+            <button type="button" class="btn btn-outline-primary btn-sm" id="prImportButton" disabled>
+                <span class="spinner-border spinner-border-sm d-none" id="prImportSpinner" role="status" aria-hidden="true"></span>
+                <i class="bi bi-upload" id="prImportIcon"></i> Import Baris
+            </button>
+            <input type="file" id="prImportFile" accept=".xlsx,.xls" class="d-none">
+            <button type="button" class="btn btn-outline-primary btn-sm" id="addPrLine" disabled>+ Tambah Sparepart</button>
+        </div>
     </div>
+    <div id="prImportErrors" class="alert alert-danger small d-none" role="alert"></div>
     <div class="row g-2 small text-muted mb-1 fw-bold">
         <div class="col-md-6">Sparepart</div>
         <div class="col-md-2">Stok Tersedia / Minimal</div>
@@ -105,17 +117,48 @@
 <script>
 (function () {
     const endpoint = @json(route('purchase-requests.lookup.spareparts'));
+    const importEndpoint = @json(route('purchase-requests.import-lines'));
     const initialLines = @json($initialLines);
     const initialBranchId = @json($initialBranchId);
     const branchSelect = document.getElementById('prBranchSelect');
     const addButton = document.getElementById('addPrLine');
     const linesEl = document.getElementById('prLines');
     const loadingEl = document.getElementById('prLinesLoading');
+    const importButton = document.getElementById('prImportButton');
+    const importFile = document.getElementById('prImportFile');
+    const importSpinner = document.getElementById('prImportSpinner');
+    const importIcon = document.getElementById('prImportIcon');
+    const importErrors = document.getElementById('prImportErrors');
     let currentBranchId = initialBranchId ? String(initialBranchId) : null;
     let lineCount = 0;
+    let loadingLines = false;
+    let importing = false;
 
     function formatStock(item) {
         return Number(item.available_qty).toLocaleString('id-ID') + ' / ' + Number(item.minimum_stock).toLocaleString('id-ID');
+    }
+
+    function refreshButtons() {
+        addButton.disabled = !currentBranchId || loadingLines;
+        importButton.disabled = !currentBranchId || loadingLines || importing;
+        importSpinner.classList.toggle('d-none', !importing);
+        importIcon.classList.toggle('d-none', importing);
+    }
+
+    function removeLine(row) {
+        const select = row.querySelector('.pr-sparepart-select');
+        if ($(select).data('select2')) $(select).select2('destroy');
+        row.remove();
+    }
+
+    function selectedId(row) {
+        return String($(row.querySelector('.pr-sparepart-select')).val() || '');
+    }
+
+    function fillLine(row, item) {
+        const select = row.querySelector('.pr-sparepart-select');
+        $(select).append(new Option(item.text, item.id, true, true)).trigger('change');
+        row.querySelector('.pr-stock').textContent = formatStock(item);
     }
 
     function clearLines() {
@@ -133,10 +176,7 @@
         const stock = row.querySelector('.pr-stock');
         select.name = 'lines[' + index + '][sparepart_branch_id]';
         row.querySelector('.pr-qty').name = 'lines[' + index + '][qty]';
-        row.querySelector('.pr-remove').addEventListener('click', function () {
-            if ($(select).data('select2')) $(select).select2('destroy');
-            row.remove();
-        });
+        row.querySelector('.pr-remove').addEventListener('click', function () { removeLine(row); });
         linesEl.appendChild(row);
 
         initAjaxSelect(select, {
@@ -150,35 +190,122 @@
         return row;
     }
 
+    // Existing / old-input lines: one request resolves them all, however many there are.
     async function replayLines(lines) {
         if (!currentBranchId || !lines.length) return;
+        const params = new URLSearchParams({ branch_id: currentBranchId });
+        const rows = lines.map(function (line) {
+            const row = addLine();
+            row.querySelector('.pr-qty').value = line.qty;
+            params.append('ids[]', line.sparepart_branch_id);
+            return row;
+        });
+
+        loadingLines = true;
         loadingEl.classList.remove('d-none');
+        refreshButtons();
         try {
-            for (const line of lines) {
-                const row = addLine();
-                row.querySelector('.pr-qty').value = line.qty;
-                const item = await preselectAjaxOption(row.querySelector('.pr-sparepart-select'), {
-                    endpoint: endpoint,
-                    id: line.sparepart_branch_id,
-                    extraParams: function () { return { branch_id: currentBranchId }; },
-                });
-                if (item) row.querySelector('.pr-stock').textContent = formatStock(item);
-            }
+            const response = await fetch(endpoint + '?' + params, { headers: { Accept: 'application/json' } });
+            const items = await response.json();
+            const byId = new Map(items.map(function (item) { return [String(item.id), item]; }));
+            lines.forEach(function (line, index) {
+                const item = byId.get(String(line.sparepart_branch_id));
+                if (item && rows[index].isConnected) fillLine(rows[index], item);
+            });
         } finally {
+            loadingLines = false;
             loadingEl.classList.add('d-none');
+            refreshButtons();
+        }
+    }
+
+    // Excel import: the server only parses the file; nothing is saved until the form is. A
+    // sparepart already in the form gets the file's qty instead of a second row.
+    function applyImportedLines(lines) {
+        linesEl.querySelectorAll('.pr-line').forEach(function (row) {
+            if (!selectedId(row)) removeLine(row);
+        });
+        lines.forEach(function (line) {
+            const id = String(line.sparepart_branch_id);
+            let row = Array.from(linesEl.querySelectorAll('.pr-line')).find(function (candidate) { return selectedId(candidate) === id; });
+            if (row) {
+                row.querySelector('.pr-stock').textContent = formatStock(line);
+            } else {
+                row = addLine();
+                fillLine(row, {
+                    id: line.sparepart_branch_id,
+                    text: line.sparepart_code + ' — ' + line.sparepart_name,
+                    available_qty: line.available_qty,
+                    minimum_stock: line.minimum_stock,
+                });
+            }
+            row.querySelector('.pr-qty').value = line.qty;
+        });
+    }
+
+    function showImportErrors(messages) {
+        const list = document.createElement('ul');
+        list.className = 'mb-0';
+        messages.forEach(function (message) {
+            const item = document.createElement('li');
+            item.textContent = message;
+            list.appendChild(item);
+        });
+        importErrors.replaceChildren(list);
+        importErrors.classList.remove('d-none');
+    }
+
+    async function importFromFile(file) {
+        const branchId = currentBranchId;
+        if (!file || !branchId) return;
+
+        importErrors.classList.add('d-none');
+        importing = true;
+        refreshButtons();
+        try {
+            const formData = new FormData();
+            formData.append('branch_id', branchId);
+            formData.append('file', file);
+            const response = await fetch(importEndpoint, {
+                method: 'POST',
+                headers: { 'X-CSRF-TOKEN': document.querySelector('meta[name="csrf-token"]').content, 'Accept': 'application/json' },
+                body: formData,
+            });
+            const data = await response.json();
+            // The branch changed while the file was processing: these lines belong to the old one.
+            if (branchId !== currentBranchId) return;
+
+            if (!response.ok) {
+                // Row errors arrive as a list, request validation errors as { field: [messages] }.
+                showImportErrors(data.errors ? Object.values(data.errors).flat() : [data.message || 'Import gagal.']);
+                return;
+            }
+            applyImportedLines(data.lines);
+        } catch (error) {
+            if (branchId === currentBranchId) showImportErrors(['Import gagal. Muat ulang halaman lalu coba lagi.']);
+        } finally {
+            importing = false;
+            refreshButtons();
         }
     }
 
     function applyBranch(branchId) {
         currentBranchId = branchId || null;
-        addButton.disabled = !currentBranchId;
+        refreshButtons();
     }
 
     addButton.addEventListener('click', function () { addLine(); });
+    importButton.addEventListener('click', function () { importFile.click(); });
+    importFile.addEventListener('change', function () {
+        const file = importFile.files[0];
+        importFile.value = '';
+        importFromFile(file);
+    });
 
     if (branchSelect) {
         branchSelect.addEventListener('change', function () {
             clearLines();
+            importErrors.classList.add('d-none');
             applyBranch(this.value);
         });
     }

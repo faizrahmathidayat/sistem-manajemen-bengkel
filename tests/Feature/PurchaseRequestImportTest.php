@@ -150,9 +150,9 @@ class PurchaseRequestImportTest extends TestCase
         [$branch, $user] = $this->setUpRequester();
 
         $this->import($user, $branch, UploadedFile::fake()->create('a.pdf', 10))
-            ->assertStatus(422)->assertJsonValidationErrors('file');
+            ->assertStatus(422)->assertJsonValidationErrors(['file' => 'File harus berformat xlsx atau xls.']);
         $this->import($user, $branch, UploadedFile::fake()->create('a.xlsx', 5121))
-            ->assertStatus(422)->assertJsonValidationErrors('file');
+            ->assertStatus(422)->assertJsonValidationErrors(['file' => 'Ukuran file maksimal 5 MB.']);
     }
 
     public function test_import_is_forbidden_without_create_permission_in_that_branch(): void

@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\SparepartBranchExport;
 use App\Exports\SparepartExistingImportTemplateExport;
+use App\Http\Controllers\Concerns\HandlesReportExport;
 use App\Exports\SparepartMasterImportTemplateExport;
 use App\Http\Requests\CopySparepartFromBranchRequest;
 use App\Http\Requests\ImportSparepartMasterLinesRequest;
@@ -18,12 +20,15 @@ use App\Models\Rack;
 use App\Models\Sparepart;
 use App\Models\SparepartBranch;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 class SparepartBranchController extends Controller
 {
+    use HandlesReportExport;
+
     public function index()
     {
         $user = auth()->user();
@@ -33,6 +38,69 @@ class SparepartBranchController extends Controller
             return view('sparepart-branches.no-access');
         }
 
+        $currentBranch = $this->resolveListBranch($allowedBranches);
+        [$search, $categoryId] = $this->listFilters();
+
+        $sparepartBranches = $this->filteredQuery($currentBranch->id, $search, $categoryId)
+            ->paginate(10)
+            ->withQueryString();
+
+        $categories = Category::ofType(Category::TYPE_SPAREPART)->orderBy('name')->get();
+
+        return view('sparepart-branches.index', compact('sparepartBranches', 'allowedBranches', 'currentBranch', 'categories', 'categoryId'))->with('search', $search);
+    }
+
+    public function exportExcel()
+    {
+        $allowedBranches = auth()->user()->branchesWithPermission('sparepart.view');
+        $this->authorizeExport($allowedBranches);
+
+        $currentBranch = $this->resolveListBranch($allowedBranches);
+        [$search, $categoryId] = $this->listFilters();
+
+        return Excel::download(
+            new SparepartBranchExport(
+                $this->filteredQuery($currentBranch->id, $search, $categoryId),
+                $this->filterSummaryText($currentBranch, $search, $categoryId)
+            ),
+            'master-sparepart-' . now()->format('Ymd-His') . '.xlsx'
+        );
+    }
+
+    public function previewPdf()
+    {
+        return $this->renderPdf('inline');
+    }
+
+    public function downloadPdf()
+    {
+        return $this->renderPdf('attachment');
+    }
+
+    protected function renderPdf(string $disposition)
+    {
+        $allowedBranches = auth()->user()->branchesWithPermission('sparepart.view');
+        $this->authorizeExport($allowedBranches);
+
+        $currentBranch = $this->resolveListBranch($allowedBranches);
+        [$search, $categoryId] = $this->listFilters();
+        [$sparepartBranches, $truncated] = $this->capRows(
+            $this->filteredQuery($currentBranch->id, $search, $categoryId)->limit(1001)->get()
+        );
+
+        return $this->streamPdf('sparepart-branches.pdf', [
+            'sparepartBranches' => $sparepartBranches,
+            'truncated' => $truncated,
+            'filterSummary' => $this->filterSummaryText($currentBranch, $search, $categoryId),
+        ], 'master-sparepart', $disposition);
+    }
+
+    /**
+     * The branch the list (and its exports) shows: a permitted `branch_id` from the request,
+     * else the one remembered in the session, else the first permitted branch.
+     */
+    protected function resolveListBranch($allowedBranches): Branch
+    {
         $requestedBranchId = request('branch_id');
         if ($requestedBranchId && $allowedBranches->firstWhere('id', (int) $requestedBranchId)) {
             session(['current_sparepart_branch_id' => (int) $requestedBranchId]);
@@ -42,11 +110,21 @@ class SparepartBranchController extends Controller
             ?? $allowedBranches->first();
         session(['current_sparepart_branch_id' => $currentBranch->id]);
 
+        return $currentBranch;
+    }
+
+    protected function listFilters(): array
+    {
         $search = is_string(request('q')) ? trim(request('q')) : null;
         $categoryId = ctype_digit((string) request('category_id')) ? (int) request('category_id') : null;
 
-        $sparepartBranches = SparepartBranch::with(['sparepart.category', 'stock', 'rack'])
-            ->where('branch_id', $currentBranch->id)
+        return [$search === '' ? null : $search, $categoryId];
+    }
+
+    protected function filteredQuery(int $branchId, ?string $search, ?int $categoryId): Builder
+    {
+        return SparepartBranch::with(['sparepart.category', 'stock', 'rack'])
+            ->where('branch_id', $branchId)
             ->when($categoryId, function ($query, $id) {
                 $query->whereHas('sparepart', fn ($inner) => $inner->where('category_id', $id));
             })
@@ -56,13 +134,16 @@ class SparepartBranchController extends Controller
                         ->orWhere('name', 'like', '%' . addcslashes($q, '%_\\') . '%');
                 });
             })
-            ->orderBy('id')
-            ->paginate(10)
-            ->withQueryString();
+            ->orderBy('id');
+    }
 
-        $categories = Category::ofType(Category::TYPE_SPAREPART)->orderBy('name')->get();
+    protected function filterSummaryText(Branch $branch, ?string $search, ?int $categoryId): string
+    {
+        $categoryName = $categoryId ? optional(Category::find($categoryId))->name : null;
 
-        return view('sparepart-branches.index', compact('sparepartBranches', 'allowedBranches', 'currentBranch', 'categories', 'categoryId'))->with('search', $search);
+        return 'Cabang: ' . $branch->name
+            . ' | Kategori: ' . ($categoryName ?? 'Semua')
+            . ' | Pencarian: ' . ($search ?? '-');
     }
 
     public function create()

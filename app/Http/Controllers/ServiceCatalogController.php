@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\ServiceCatalogExport;
 use App\Exports\ServiceCatalogImportTemplateExport;
+use App\Http\Controllers\Concerns\HandlesReportExport;
 use App\Http\Requests\ImportServiceCatalogLinesRequest;
 use App\Http\Requests\StoreServiceCatalogBulkRequest;
 use App\Http\Requests\StoreServiceCatalogRequest;
@@ -10,33 +12,95 @@ use App\Http\Requests\UpdateServiceCatalogRequest;
 use App\Imports\ServiceCatalogLinesImport;
 use App\Models\Category;
 use App\Models\ServiceCatalog;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ServiceCatalogController extends Controller
 {
+    use HandlesReportExport;
+
     public function index()
     {
         $this->authorize('service.view');
 
-        $search = is_string(request('q')) ? trim(request('q')) : null;
-        $categoryId = ctype_digit((string) request('category_id')) ? (int) request('category_id') : null;
+        [$search, $categoryId] = $this->listFilters();
 
-        $serviceCatalogs = ServiceCatalog::with('category')
-            ->orderBy('name')
-            ->when($categoryId, fn ($query, $id) => $query->where('category_id', $id))
-            ->when($search, function ($query, $q) {
-                $query->where(function ($inner) use ($q) {
-                    $inner->where('code', 'like', '%' . addcslashes($q, '%_\\') . '%')
-                        ->orWhere('name', 'like', '%' . addcslashes($q, '%_\\') . '%');
-                });
-            })
+        $serviceCatalogs = $this->filteredQuery($search, $categoryId)
             ->paginate(10)
             ->withQueryString();
 
         $categories = Category::ofType(Category::TYPE_SERVICE)->orderBy('name')->get();
 
         return view('service-catalogs.index', compact('serviceCatalogs', 'categories', 'categoryId'))->with('search', $search);
+    }
+
+    public function exportExcel()
+    {
+        $this->authorize('service.view');
+
+        [$search, $categoryId] = $this->listFilters();
+
+        return Excel::download(
+            new ServiceCatalogExport($this->filteredQuery($search, $categoryId), $this->filterSummaryText($search, $categoryId)),
+            'master-jasa-' . now()->format('Ymd-His') . '.xlsx'
+        );
+    }
+
+    public function previewPdf()
+    {
+        return $this->renderPdf('inline');
+    }
+
+    public function downloadPdf()
+    {
+        return $this->renderPdf('attachment');
+    }
+
+    protected function renderPdf(string $disposition)
+    {
+        $this->authorize('service.view');
+
+        [$search, $categoryId] = $this->listFilters();
+        [$serviceCatalogs, $truncated] = $this->capRows($this->filteredQuery($search, $categoryId)->limit(1001)->get());
+
+        return $this->streamPdf('service-catalogs.pdf', [
+            'serviceCatalogs' => $serviceCatalogs,
+            'truncated' => $truncated,
+            'filterSummary' => $this->filterSummaryText($search, $categoryId),
+        ], 'master-jasa', $disposition);
+    }
+
+    /**
+     * Search text and category id from the request, shared by the list and its exports.
+     */
+    protected function listFilters(): array
+    {
+        $search = is_string(request('q')) ? trim(request('q')) : null;
+        $categoryId = ctype_digit((string) request('category_id')) ? (int) request('category_id') : null;
+
+        return [$search === '' ? null : $search, $categoryId];
+    }
+
+    protected function filteredQuery(?string $search, ?int $categoryId): Builder
+    {
+        return ServiceCatalog::with('category')
+            ->orderBy('name')
+            ->orderBy('id')
+            ->when($categoryId, fn ($query, $id) => $query->where('category_id', $id))
+            ->when($search, function ($query, $q) {
+                $query->where(function ($inner) use ($q) {
+                    $inner->where('code', 'like', '%' . addcslashes($q, '%_\\') . '%')
+                        ->orWhere('name', 'like', '%' . addcslashes($q, '%_\\') . '%');
+                });
+            });
+    }
+
+    protected function filterSummaryText(?string $search, ?int $categoryId): string
+    {
+        $categoryName = $categoryId ? optional(Category::find($categoryId))->name : null;
+
+        return 'Kategori: ' . ($categoryName ?? 'Semua') . ' | Pencarian: ' . ($search ?? '-');
     }
 
     public function create()

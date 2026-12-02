@@ -10,6 +10,13 @@
                 <p class="text-muted mb-0">Kelola katalog jasa service dan harga default.</p>
             </div>
         </div>
+        <div class="heading-actions">
+            @include('partials.report-export-buttons', [
+                'excelRoute' => 'service-catalogs.export-excel',
+                'pdfPreviewRoute' => 'service-catalogs.pdf-preview',
+                'pdfDownloadRoute' => 'service-catalogs.pdf-download',
+            ])
+        </div>
     </div>
 
     @include('partials.list-filter-bar', [

@@ -122,6 +122,9 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('service-catalogs')->name('service-catalogs.')->group(function () {
         Route::get('/', [ServiceCatalogController::class, 'index'])->name('index');
+        Route::get('/export-excel', [ServiceCatalogController::class, 'exportExcel'])->name('export-excel');
+        Route::get('/pdf-preview', [ServiceCatalogController::class, 'previewPdf'])->name('pdf-preview');
+        Route::get('/pdf-download', [ServiceCatalogController::class, 'downloadPdf'])->name('pdf-download');
         Route::get('/create', [ServiceCatalogController::class, 'create'])->name('create');
         Route::post('/', [ServiceCatalogController::class, 'store'])->name('store');
         Route::get('/import', [ServiceCatalogController::class, 'importPage'])->name('import');
@@ -158,6 +161,9 @@ Route::middleware(['auth'])->group(function () {
 
     Route::prefix('sparepart-branches')->name('sparepart-branches.')->group(function () {
         Route::get('/', [SparepartBranchController::class, 'index'])->name('index');
+        Route::get('/export-excel', [SparepartBranchController::class, 'exportExcel'])->name('export-excel');
+        Route::get('/pdf-preview', [SparepartBranchController::class, 'previewPdf'])->name('pdf-preview');
+        Route::get('/pdf-download', [SparepartBranchController::class, 'downloadPdf'])->name('pdf-download');
         Route::get('/create', [SparepartBranchController::class, 'create'])->name('create');
         Route::post('/', [SparepartBranchController::class, 'store'])->name('store');
         Route::get('/create-existing', [SparepartBranchController::class, 'createExisting'])->name('createExisting');

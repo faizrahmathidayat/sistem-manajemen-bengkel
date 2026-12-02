@@ -11,6 +11,11 @@
             </div>
         </div>
         <div class="heading-actions">
+            @include('partials.report-export-buttons', [
+                'excelRoute' => 'sparepart-branches.export-excel',
+                'pdfPreviewRoute' => 'sparepart-branches.pdf-preview',
+                'pdfDownloadRoute' => 'sparepart-branches.pdf-download',
+            ])
             @if (auth()->user()->hasPermissionToInBranch('sparepart.create', $currentBranch->id))
                 <a href="{{ route('sparepart-branches.createExisting') }}" class="btn btn-outline-secondary btn-sm">
                     <i class="bi bi-link-45deg"></i> Tambah dari Cabang Lain

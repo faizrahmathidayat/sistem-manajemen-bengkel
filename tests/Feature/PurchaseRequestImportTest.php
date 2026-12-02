@@ -95,7 +95,7 @@ class PurchaseRequestImportTest extends TestCase
             'Baris 9: Kode sparepart "ok-1" dobel (sudah ada di baris 2).',
             'Baris 10: Sparepart dengan kode "ASING" tidak ditemukan atau tidak aktif di cabang ini.',
             'Baris 11: Sparepart dengan kode "NONAKTIF" tidak ditemukan atau tidak aktif di cabang ini.',
-            'Baris 12 (CUKUP): Stok tersedia 25 belum di bawah stok minimal 10. Permintaan hanya untuk barang yang stok tersedianya di bawah stok minimal.',
+            'Baris 12 (CUKUP): Stok tersedia 25 masih di atas stok minimal 10. Permintaan hanya untuk barang yang stok tersedianya sama dengan atau di bawah stok minimal.',
             'Baris 13 (NOL): Stok tersedia 3 belum habis. Barang dengan stok minimal 0 hanya dapat diminta saat stok tersedianya habis.',
         ]]);
     }

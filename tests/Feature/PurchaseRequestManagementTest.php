@@ -229,7 +229,7 @@ class PurchaseRequestManagementTest extends TestCase
         $this->getJson('/purchase-requests/lookup/spareparts?q=OLI')->assertStatus(400);
     }
 
-    public function test_store_only_accepts_spareparts_whose_stock_is_below_the_minimum(): void
+    public function test_store_only_accepts_spareparts_whose_stock_is_at_or_below_the_minimum(): void
     {
         $bks = $this->makeBranch('BKS');
         $below = $this->makeSparepartBranch($bks);
@@ -238,21 +238,23 @@ class PurchaseRequestManagementTest extends TestCase
         $noMinimum = $this->makeSparepartBranch($bks);
         $this->setStock($below, 3, 10);
         $this->setStock($atMinimum, 10, 10);
-        $this->setStock($above, 25, 10);
+        $this->setStock($above, 11, 10);
         $this->setStock($noMinimum, 1, 0);
         $owner = $this->requester($bks);
 
-        foreach ([$atMinimum, $above, $noMinimum] as $blocked) {
+        foreach ([$above, $noMinimum] as $blocked) {
             $this->actingAs($owner)->post('/purchase-requests', $this->payload($bks, [
                 ['sparepart_branch_id' => $blocked->id, 'qty' => 5],
             ]))->assertSessionHasErrors('lines.0.sparepart_branch_id');
         }
         $this->assertSame(0, PurchaseRequest::count());
 
-        $this->actingAs($owner)->post('/purchase-requests', $this->payload($bks, [
-            ['sparepart_branch_id' => $below->id, 'qty' => 5],
-        ]))->assertSessionHasNoErrors();
-        $this->assertSame(1, PurchaseRequest::count());
+        foreach ([$below, $atMinimum] as $allowed) {
+            $this->actingAs($owner)->post('/purchase-requests', $this->payload($bks, [
+                ['sparepart_branch_id' => $allowed->id, 'qty' => 5],
+            ]))->assertSessionHasNoErrors();
+        }
+        $this->assertSame(2, PurchaseRequest::count());
     }
 
     public function test_stock_is_measured_as_available_stock_so_reserved_quantity_counts(): void
@@ -335,7 +337,7 @@ class PurchaseRequestManagementTest extends TestCase
 
         $this->actingAs($this->requester($bks))->get('/purchase-requests/create')
             ->assertOk()
-            ->assertSee('stok tersedia di bawah stok minimal')
+            ->assertSee('stok tersedia sama dengan atau di bawah stok minimal')
             ->assertSee('hanya saat stok tersedianya habis');
     }
 
@@ -421,16 +423,18 @@ class PurchaseRequestManagementTest extends TestCase
     public function test_sparepart_search_applies_both_stock_rules(): void
     {
         $bks = $this->makeBranch('BKS');
-        [$empty, $stocked, $below, $above] = array_map(fn ($n) => $this->makeSparepartBranch($bks, 'CARI-' . $n), [1, 2, 3, 4]);
+        [$empty, $stocked, $below, $above, $atMinimum, $justAbove] = array_map(fn ($n) => $this->makeSparepartBranch($bks, 'CARI-' . $n), [1, 2, 3, 4, 5, 6]);
         $this->setStock($empty, 0, 0);
         $this->setStock($stocked, 3, 0);
         $this->setStock($below, 2, 10);
         $this->setStock($above, 40, 10);
+        $this->setStock($atMinimum, 12, 10, 2); // 12 on hand, 2 reserved -> exactly 10 available
+        $this->setStock($justAbove, 11, 10);
 
         $json = $this->actingAs($this->requester($bks))
             ->getJson('/purchase-requests/lookup/spareparts?branch_id=' . $bks->id . '&q=CARI')->assertOk()->json();
 
-        $this->assertEqualsCanonicalizing([$empty->id, $below->id], array_column($json, 'id'));
+        $this->assertEqualsCanonicalizing([$empty->id, $below->id, $atMinimum->id], array_column($json, 'id'));
     }
 
     public function test_update_applies_the_zero_minimum_rule(): void

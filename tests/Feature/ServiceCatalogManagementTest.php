@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\Category;
 use App\Models\Permission;
 use App\Models\ServiceCatalog;
 use App\Models\User;
@@ -226,5 +227,108 @@ class ServiceCatalogManagementTest extends TestCase
         $response->assertOk();
         $response->assertSee('Terapkan');
         $response->assertSee('Cari kode atau nama jasa...');
+    }
+
+    public function test_store_saves_service_category(): void
+    {
+        $category = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET RINGAN']);
+        $user = $this->userWithPermissions(['service.create']);
+
+        $this->actingAs($user)->post('/service-catalogs', [
+            'code' => 'SV1', 'name' => 'Servis Ringan', 'default_price' => 50000, 'category_id' => $category->id,
+        ])->assertRedirect('/service-catalogs');
+
+        $this->assertDatabaseHas('service_catalogs', ['code' => 'SV1', 'category_id' => $category->id]);
+    }
+
+    public function test_store_saves_null_when_category_left_empty(): void
+    {
+        $user = $this->userWithPermissions(['service.create']);
+
+        $this->actingAs($user)->post('/service-catalogs', [
+            'code' => 'SV1', 'name' => 'Servis Ringan', 'default_price' => 50000, 'category_id' => '',
+        ])->assertRedirect('/service-catalogs');
+
+        $this->assertDatabaseHas('service_catalogs', ['code' => 'SV1', 'category_id' => null]);
+    }
+
+    public function test_store_rejects_sparepart_or_inactive_category(): void
+    {
+        $sparepartCategory = Category::create(['type' => Category::TYPE_SPAREPART, 'name' => 'OLI']);
+        $inactive = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'LAMA', 'is_active' => false]);
+        $user = $this->userWithPermissions(['service.create']);
+
+        foreach ([$sparepartCategory, $inactive] as $category) {
+            $this->actingAs($user)->post('/service-catalogs', [
+                'code' => 'SV1', 'name' => 'Servis', 'default_price' => 50000, 'category_id' => $category->id,
+            ])->assertSessionHasErrors(['category_id']);
+        }
+
+        $this->assertDatabaseCount('service_catalogs', 0);
+    }
+
+    public function test_update_keeps_category_that_was_deactivated(): void
+    {
+        $category = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'LAMA']);
+        $service = ServiceCatalog::create(['code' => 'SV1', 'name' => 'Servis', 'default_price' => 50000, 'category_id' => $category->id]);
+        $category->update(['is_active' => false]);
+        $user = $this->userWithPermissions(['service.edit']);
+
+        $this->actingAs($user)->get("/service-catalogs/{$service->id}/edit")->assertOk()->assertSee('LAMA');
+
+        $this->actingAs($user)->put("/service-catalogs/{$service->id}", [
+            'code' => 'SV1', 'name' => 'Servis Baru', 'default_price' => 60000, 'category_id' => $category->id, 'is_active' => '1',
+        ])->assertRedirect('/service-catalogs');
+
+        $this->assertDatabaseHas('service_catalogs', ['id' => $service->id, 'name' => 'Servis Baru', 'category_id' => $category->id]);
+    }
+
+    public function test_update_changes_category(): void
+    {
+        $old = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET RINGAN']);
+        $new = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET LENGKAP']);
+        $service = ServiceCatalog::create(['code' => 'SV1', 'name' => 'Servis', 'default_price' => 50000, 'category_id' => $old->id]);
+        $user = $this->userWithPermissions(['service.edit']);
+
+        $this->actingAs($user)->put("/service-catalogs/{$service->id}", [
+            'code' => 'SV1', 'name' => 'Servis', 'default_price' => 50000, 'category_id' => $new->id, 'is_active' => '1',
+        ])->assertRedirect('/service-catalogs');
+
+        $this->assertSame($new->id, $service->fresh()->category_id);
+    }
+
+    public function test_create_form_lists_only_active_service_categories(): void
+    {
+        Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET RINGAN']);
+        Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET USANG', 'is_active' => false]);
+        Category::create(['type' => Category::TYPE_SPAREPART, 'name' => 'BUSI']);
+        $user = $this->userWithPermissions(['service.create']);
+
+        $response = $this->actingAs($user)->get('/service-catalogs/create');
+
+        $response->assertOk();
+        $response->assertSee('PAKET RINGAN');
+        $response->assertDontSee('PAKET USANG');
+        $response->assertDontSee('BUSI');
+    }
+
+    public function test_index_shows_category_and_filters_by_category(): void
+    {
+        $ringan = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'PAKET RINGAN']);
+        $berat = Category::create(['type' => Category::TYPE_SERVICE, 'name' => 'HEAVY REPAIR']);
+        ServiceCatalog::create(['code' => 'SV1', 'name' => 'Servis Ringan', 'default_price' => 50000, 'category_id' => $ringan->id]);
+        ServiceCatalog::create(['code' => 'SV2', 'name' => 'Turun Mesin', 'default_price' => 900000, 'category_id' => $berat->id]);
+        ServiceCatalog::create(['code' => 'SV3', 'name' => 'Cuci Mobil', 'default_price' => 30000]);
+        $user = $this->userWithPermissions(['service.view']);
+
+        $all = $this->actingAs($user)->get('/service-catalogs');
+        $all->assertSee('Servis Ringan');
+        $all->assertSee('Cuci Mobil');
+        $all->assertSeeInOrder(['Turun Mesin', 'HEAVY REPAIR']);
+
+        $filtered = $this->actingAs($user)->get("/service-catalogs?category_id={$ringan->id}");
+        $filtered->assertSee('Servis Ringan');
+        $filtered->assertDontSee('Turun Mesin');
+        $filtered->assertDontSee('Cuci Mobil');
     }
 }

@@ -35,7 +35,10 @@
         'searchValue' => $search,
         'branchFilterBranches' => null,
         'branchFilterSelected' => [],
-        'extraFilterHtml' => view('sparepart-branches._branch_switcher_select', ['allowedBranches' => $allowedBranches, 'currentBranch' => $currentBranch])->render(),
+        'extraFilterHtml' => '<div class="d-flex flex-wrap gap-2">'
+            . view('sparepart-branches._branch_switcher_select', ['allowedBranches' => $allowedBranches, 'currentBranch' => $currentBranch])->render()
+            . view('categories._filter_select', ['categories' => $categories, 'selectedCategoryId' => $categoryId])->render()
+            . '</div>',
         'actionsHtml' => '',
     ])
 
@@ -46,6 +49,7 @@
                     <tr>
                         <th>Kode</th>
                         <th>Nama</th>
+                        <th>Kategori</th>
                         <th>Rak</th>
                         <th>Harga Jual</th>
                         <th>Stok Min</th>
@@ -59,6 +63,7 @@
                         <tr>
                             <td><code>{{ $sparepartBranch->sparepart->code }}</code></td>
                             <td>{{ $sparepartBranch->sparepart->name }}</td>
+                            <td>{{ optional($sparepartBranch->sparepart->category)->name ?? '-' }}</td>
                             <td>{{ optional($sparepartBranch->rack)->code ?? '-' }}</td>
                             <td>{{ number_format($sparepartBranch->selling_price, 0, ',', '.') }}</td>
                             <td>{{ number_format($sparepartBranch->minimum_stock, 0, ',', '.') }}</td>
@@ -95,7 +100,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="8" class="p-0">
+                            <td colspan="9" class="p-0">
                                 @include('partials.empty-state', [
                                     'icon' => 'bi-box-seam',
                                     'title' => 'Belum ada sparepart di cabang ini',

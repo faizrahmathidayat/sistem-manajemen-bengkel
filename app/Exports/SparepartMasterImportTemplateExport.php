@@ -12,13 +12,13 @@ class SparepartMasterImportTemplateExport implements FromArray, WithHeadings, Sh
 {
     public function headings(): array
     {
-        return ['Kode Sparepart', 'Nama Sparepart', 'Kode Rak', 'Harga Jual', 'Stok Minimum'];
+        return ['Kode Sparepart', 'Nama Sparepart', 'Kategori', 'Kode Rak', 'Harga Jual', 'Stok Minimum'];
     }
 
     public function array(): array
     {
         return [
-            ['SPR-00001', 'Contoh Sparepart', '', 100000, 0],
+            ['SPR-00001', 'Contoh Sparepart', '', '', 100000, 0],
         ];
     }
 

@@ -13,6 +13,7 @@ use App\Http\Requests\UpdateSparepartBranchRequest;
 use App\Imports\SparepartExistingLinesImport;
 use App\Imports\SparepartMasterLinesImport;
 use App\Models\Branch;
+use App\Models\Category;
 use App\Models\Rack;
 use App\Models\Sparepart;
 use App\Models\SparepartBranch;
@@ -42,9 +43,13 @@ class SparepartBranchController extends Controller
         session(['current_sparepart_branch_id' => $currentBranch->id]);
 
         $search = is_string(request('q')) ? trim(request('q')) : null;
+        $categoryId = ctype_digit((string) request('category_id')) ? (int) request('category_id') : null;
 
-        $sparepartBranches = SparepartBranch::with(['sparepart', 'stock', 'rack'])
+        $sparepartBranches = SparepartBranch::with(['sparepart.category', 'stock', 'rack'])
             ->where('branch_id', $currentBranch->id)
+            ->when($categoryId, function ($query, $id) {
+                $query->whereHas('sparepart', fn ($inner) => $inner->where('category_id', $id));
+            })
             ->when($search, function ($query, $q) {
                 $query->whereHas('sparepart', function ($inner) use ($q) {
                     $inner->where('code', 'like', '%' . addcslashes($q, '%_\\') . '%')
@@ -55,7 +60,9 @@ class SparepartBranchController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('sparepart-branches.index', compact('sparepartBranches', 'allowedBranches', 'currentBranch'))->with('search', $search);
+        $categories = Category::ofType(Category::TYPE_SPAREPART)->orderBy('name')->get();
+
+        return view('sparepart-branches.index', compact('sparepartBranches', 'allowedBranches', 'currentBranch', 'categories', 'categoryId'))->with('search', $search);
     }
 
     public function create()
@@ -69,8 +76,9 @@ class SparepartBranchController extends Controller
         $currentBranchId = session('current_sparepart_branch_id');
         $selectedBranch = $branches->firstWhere('id', $currentBranchId) ?? $branches->first();
         $racks = Rack::where('is_active', true)->orderBy('code')->get();
+        $categories = Category::optionsFor(Category::TYPE_SPAREPART);
 
-        return view('sparepart-branches.create', compact('branches', 'selectedBranch', 'racks'));
+        return view('sparepart-branches.create', compact('branches', 'selectedBranch', 'racks', 'categories'));
     }
 
     public function store(StoreSparepartRequest $request)
@@ -82,6 +90,7 @@ class SparepartBranchController extends Controller
             $sparepart = Sparepart::create([
                 'code' => $data['code'],
                 'name' => $data['name'],
+                'category_id' => $data['category_id'] ?? null,
             ]);
 
             SparepartBranch::create([
@@ -107,8 +116,9 @@ class SparepartBranchController extends Controller
         $currentBranchId = session('current_sparepart_branch_id');
         $selectedBranch = $branches->firstWhere('id', $currentBranchId) ?? $branches->first();
         $racks = Rack::where('is_active', true)->orderBy('code')->get();
+        $categories = Category::optionsFor(Category::TYPE_SPAREPART);
 
-        return view('sparepart-branches.import', compact('branches', 'selectedBranch', 'racks'));
+        return view('sparepart-branches.import', compact('branches', 'selectedBranch', 'racks', 'categories'));
     }
 
     public function downloadImportTemplate()
@@ -142,6 +152,7 @@ class SparepartBranchController extends Controller
                 $sparepart = Sparepart::create([
                     'code' => $line['code'],
                     'name' => $line['name'],
+                    'category_id' => $line['category_id'] ?? null,
                 ]);
 
                 SparepartBranch::create([
@@ -320,19 +331,21 @@ class SparepartBranchController extends Controller
 
         $sparepartBranch->load('sparepart');
         $racks = Rack::where('is_active', true)->orderBy('code')->get();
+        $categories = Category::optionsFor(Category::TYPE_SPAREPART, $sparepartBranch->sparepart->category_id);
 
-        return view('sparepart-branches.edit', compact('sparepartBranch', 'racks'));
+        return view('sparepart-branches.edit', compact('sparepartBranch', 'racks', 'categories'));
     }
 
     public function update(UpdateSparepartBranchRequest $request, SparepartBranch $sparepartBranch)
     {
         $data = $request->validated();
 
-        // "name" lives on the shared master Sparepart record, not on this branch-specific
-        // config row — updating it here deliberately propagates to every branch that
-        // configures this same sparepart (see docs/superpowers/specs for the design note).
-        $sparepartBranch->sparepart->update(['name' => $data['name']]);
-        unset($data['name']);
+        // "name" and "category_id" live on the shared master Sparepart record, not on this
+        // branch-specific config row — updating them here deliberately propagates to every
+        // branch that configures this same sparepart (see docs/superpowers/specs for the design note).
+        // A request without a category_id field leaves the category untouched.
+        $sparepartBranch->sparepart->update(array_intersect_key($data, array_flip(['name', 'category_id'])));
+        unset($data['name'], $data['category_id']);
 
         $sparepartBranch->update($data);
 

@@ -8,6 +8,7 @@ use App\Http\Requests\StoreServiceCatalogBulkRequest;
 use App\Http\Requests\StoreServiceCatalogRequest;
 use App\Http\Requests\UpdateServiceCatalogRequest;
 use App\Imports\ServiceCatalogLinesImport;
+use App\Models\Category;
 use App\Models\ServiceCatalog;
 use Illuminate\Support\Facades\DB;
 use Maatwebsite\Excel\Facades\Excel;
@@ -19,8 +20,11 @@ class ServiceCatalogController extends Controller
         $this->authorize('service.view');
 
         $search = is_string(request('q')) ? trim(request('q')) : null;
+        $categoryId = ctype_digit((string) request('category_id')) ? (int) request('category_id') : null;
 
-        $serviceCatalogs = ServiceCatalog::orderBy('name')
+        $serviceCatalogs = ServiceCatalog::with('category')
+            ->orderBy('name')
+            ->when($categoryId, fn ($query, $id) => $query->where('category_id', $id))
             ->when($search, function ($query, $q) {
                 $query->where(function ($inner) use ($q) {
                     $inner->where('code', 'like', '%' . addcslashes($q, '%_\\') . '%')
@@ -30,7 +34,9 @@ class ServiceCatalogController extends Controller
             ->paginate(10)
             ->withQueryString();
 
-        return view('service-catalogs.index', compact('serviceCatalogs'))->with('search', $search);
+        $categories = Category::ofType(Category::TYPE_SERVICE)->orderBy('name')->get();
+
+        return view('service-catalogs.index', compact('serviceCatalogs', 'categories', 'categoryId'))->with('search', $search);
     }
 
     public function create()
@@ -38,8 +44,9 @@ class ServiceCatalogController extends Controller
         $this->authorize('service.create');
 
         $serviceCatalog = new ServiceCatalog();
+        $categories = Category::optionsFor(Category::TYPE_SERVICE);
 
-        return view('service-catalogs.create', compact('serviceCatalog'));
+        return view('service-catalogs.create', compact('serviceCatalog', 'categories'));
     }
 
     public function store(StoreServiceCatalogRequest $request)
@@ -56,7 +63,9 @@ class ServiceCatalogController extends Controller
     {
         $this->authorize('service.create');
 
-        return view('service-catalogs.import');
+        $categories = Category::optionsFor(Category::TYPE_SERVICE);
+
+        return view('service-catalogs.import', compact('categories'));
     }
 
     public function downloadImportTemplate()
@@ -89,6 +98,7 @@ class ServiceCatalogController extends Controller
                 ServiceCatalog::create([
                     'code' => $line['code'],
                     'name' => $line['name'],
+                    'category_id' => $line['category_id'] ?? null,
                     'default_price' => $line['default_price'],
                 ]);
             }
@@ -103,7 +113,9 @@ class ServiceCatalogController extends Controller
     {
         $this->authorize('service.edit');
 
-        return view('service-catalogs.edit', compact('serviceCatalog'));
+        $categories = Category::optionsFor(Category::TYPE_SERVICE, $serviceCatalog->category_id);
+
+        return view('service-catalogs.edit', compact('serviceCatalog', 'categories'));
     }
 
     public function update(UpdateServiceCatalogRequest $request, ServiceCatalog $serviceCatalog)

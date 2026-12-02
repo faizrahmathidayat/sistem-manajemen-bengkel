@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Models\Category;
 use App\Models\ServiceCatalog;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\ToCollection;
@@ -11,7 +12,7 @@ class ServiceCatalogLinesImport implements ToCollection, WithHeadingRow
 {
     public const MAX_ROWS = 100;
 
-    /** @var array<int, array{code:string, name:string, default_price:float}> */
+    /** @var array<int, array{code:string, name:string, category_id:?int, category_name:?string, default_price:float}> */
     public array $lines = [];
 
     /** @var array<int, string> */
@@ -40,6 +41,7 @@ class ServiceCatalogLinesImport implements ToCollection, WithHeadingRow
         }
 
         $seenCodes = [];
+        $categories = Category::activeByNormalizedName(Category::TYPE_SERVICE);
 
         foreach ($rows as $index => $row) {
             if ($isBlank($row)) {
@@ -49,6 +51,7 @@ class ServiceCatalogLinesImport implements ToCollection, WithHeadingRow
             $rowNumber = $index + 2;
             $code = trim((string) ($row['kode_jasa'] ?? ''));
             $name = trim((string) ($row['nama_jasa'] ?? ''));
+            $categoryName = trim((string) ($row['kategori'] ?? ''));
             $priceRaw = $row['harga_default'] ?? null;
 
             if ($code === '') {
@@ -83,6 +86,16 @@ class ServiceCatalogLinesImport implements ToCollection, WithHeadingRow
                 continue;
             }
 
+            $category = null;
+            if ($categoryName !== '') {
+                $category = $categories->get(Category::normalizeName($categoryName));
+                if (! $category) {
+                    $this->errors[] = "Baris {$rowNumber}: Kategori \"{$categoryName}\" tidak ditemukan atau tidak aktif untuk jasa.";
+
+                    continue;
+                }
+            }
+
             if ($priceRaw === null || $priceRaw === '') {
                 $this->errors[] = "Baris {$rowNumber}: Harga default harus diisi.";
 
@@ -104,6 +117,8 @@ class ServiceCatalogLinesImport implements ToCollection, WithHeadingRow
             $this->lines[] = [
                 'code' => $code,
                 'name' => $name,
+                'category_id' => optional($category)->id,
+                'category_name' => optional($category)->name,
                 'default_price' => (float) $priceRaw,
             ];
         }

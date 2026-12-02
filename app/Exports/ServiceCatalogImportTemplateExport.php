@@ -12,13 +12,13 @@ class ServiceCatalogImportTemplateExport implements FromArray, WithHeadings, Sho
 {
     public function headings(): array
     {
-        return ['Kode Jasa', 'Nama Jasa', 'Harga Default'];
+        return ['Kode Jasa', 'Nama Jasa', 'Kategori', 'Harga Default'];
     }
 
     public function array(): array
     {
         return [
-            ['SVC-00001', 'Contoh Jasa Service', 50000],
+            ['SVC-00001', 'Contoh Jasa Service', '', 50000],
         ];
     }
 

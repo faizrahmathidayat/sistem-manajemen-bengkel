@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesCategory;
+use App\Models\Category;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreSparepartMasterBulkRequest extends FormRequest
 {
+    use ValidatesCategory;
+
     public function authorize()
     {
         $branchId = (int) $this->input('branch_id');
@@ -30,6 +34,7 @@ class StoreSparepartMasterBulkRequest extends FormRequest
             'lines.*' => ['array'],
             'lines.*.code' => ['required', 'string', 'max:30', 'distinct', 'unique:spareparts,code'],
             'lines.*.name' => ['required', 'string', 'max:150'],
+            'lines.*.category_id' => $this->categoryRule(Category::TYPE_SPAREPART),
             'lines.*.rack_id' => ['nullable', 'integer', 'exists:racks,id'],
             'lines.*.selling_price' => ['required', 'integer', 'min:0'],
             'lines.*.minimum_stock' => ['nullable', 'integer', 'min:0'],

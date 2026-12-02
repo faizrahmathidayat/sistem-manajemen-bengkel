@@ -5,6 +5,7 @@ use App\Http\Controllers\ApprovalSettingController;
 use App\Http\Controllers\AuditLogController;
 use App\Http\Controllers\Auth\LoginController;
 use App\Http\Controllers\BranchController;
+use App\Http\Controllers\CategoryController;
 use App\Http\Controllers\CustomerBranchAssignmentController;
 use App\Http\Controllers\CustomerController;
 use App\Http\Controllers\DashboardController;
@@ -137,6 +138,14 @@ Route::middleware(['auth'])->group(function () {
         Route::post('/', [RackController::class, 'store'])->name('store');
         Route::get('/{rack}/edit', [RackController::class, 'edit'])->name('edit');
         Route::put('/{rack}', [RackController::class, 'update'])->name('update');
+    });
+
+    Route::prefix('categories')->name('categories.')->group(function () {
+        Route::get('/', [CategoryController::class, 'index'])->name('index');
+        Route::get('/create', [CategoryController::class, 'create'])->name('create');
+        Route::post('/', [CategoryController::class, 'store'])->name('store');
+        Route::get('/{category}/edit', [CategoryController::class, 'edit'])->name('edit');
+        Route::put('/{category}', [CategoryController::class, 'update'])->name('update');
     });
 
     Route::prefix('suppliers')->name('suppliers.')->group(function () {

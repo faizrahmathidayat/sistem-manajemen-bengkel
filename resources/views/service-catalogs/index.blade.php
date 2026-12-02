@@ -17,6 +17,7 @@
         'searchValue' => $search,
         'branchFilterBranches' => null,
         'branchFilterSelected' => [],
+        'extraFilterHtml' => view('categories._filter_select', ['categories' => $categories, 'selectedCategoryId' => $categoryId])->render(),
         'actionsHtml' => auth()->user()->can('service.create')
             ? '<a href="' . route('service-catalogs.import') . '" class="btn btn-outline-secondary btn-sm ms-2"><i class="bi bi-file-earmark-arrow-up"></i> Import Jasa</a>'
                 . '<a href="' . route('service-catalogs.create') . '" class="btn btn-primary btn-sm ms-2"><i class="bi bi-plus-lg"></i> Tambah Jasa</a>'
@@ -30,6 +31,7 @@
                     <tr>
                         <th>Kode</th>
                         <th>Nama</th>
+                        <th>Kategori</th>
                         <th>Harga Default</th>
                         <th>Status</th>
                         <th class="text-end">Aksi</th>
@@ -40,6 +42,7 @@
                         <tr>
                             <td><code>{{ $serviceCatalog->code }}</code></td>
                             <td>{{ $serviceCatalog->name }}</td>
+                            <td>{{ optional($serviceCatalog->category)->name ?? '-' }}</td>
                             <td>{{ number_format($serviceCatalog->default_price, 0, ',', '.') }}</td>
                             <td>
                                 @if ($serviceCatalog->is_active)
@@ -58,7 +61,7 @@
                         </tr>
                     @empty
                         <tr>
-                            <td colspan="5" class="p-0">
+                            <td colspan="6" class="p-0">
                                 @include('partials.empty-state', [
                                     'icon' => 'bi-tools',
                                     'title' => 'Belum ada jasa service',

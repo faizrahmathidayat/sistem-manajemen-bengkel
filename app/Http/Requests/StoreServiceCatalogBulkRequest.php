@@ -2,10 +2,14 @@
 
 namespace App\Http\Requests;
 
+use App\Http\Requests\Concerns\ValidatesCategory;
+use App\Models\Category;
 use Illuminate\Foundation\Http\FormRequest;
 
 class StoreServiceCatalogBulkRequest extends FormRequest
 {
+    use ValidatesCategory;
+
     public function authorize()
     {
         return $this->user()->can('service.create');
@@ -27,6 +31,7 @@ class StoreServiceCatalogBulkRequest extends FormRequest
             'lines.*' => ['array'],
             'lines.*.code' => ['required', 'string', 'max:30', 'distinct', 'unique:service_catalogs,code'],
             'lines.*.name' => ['required', 'string', 'max:150'],
+            'lines.*.category_id' => $this->categoryRule(Category::TYPE_SERVICE),
             'lines.*.default_price' => ['required', 'numeric', 'min:0'],
         ];
     }

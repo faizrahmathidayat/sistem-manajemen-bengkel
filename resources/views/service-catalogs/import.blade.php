@@ -47,8 +47,9 @@
             </div>
             <div class="alert alert-danger d-none" id="importServiceErrors"></div>
             <div class="row g-2 small text-muted mb-1">
-                <div class="col-md-4">Kode</div>
-                <div class="col-md-5">Nama</div>
+                <div class="col-md-3">Kode</div>
+                <div class="col-md-4">Nama</div>
+                <div class="col-md-2">Kategori</div>
                 <div class="col-md-2">Harga Default</div>
                 <div class="col-md-1"></div>
             </div>
@@ -117,6 +118,7 @@
                     row.querySelector('.service-import-code').value = line.code;
                     row.querySelector('.service-import-name').value = line.name;
                     row.querySelector('.service-import-price').value = line.default_price;
+                    row.querySelector('.service-import-category').value = line.category_id || '';
                 });
             } catch (error) {
                 showErrors(['Gagal menghubungi server. Silakan coba lagi.']);
@@ -133,6 +135,7 @@
             row.querySelector('.service-import-code').value = line.code || '';
             row.querySelector('.service-import-name').value = line.name || '';
             row.querySelector('.service-import-price').value = line.default_price || '';
+            row.querySelector('.service-import-category').value = line.category_id || '';
         });
     })();
     </script>

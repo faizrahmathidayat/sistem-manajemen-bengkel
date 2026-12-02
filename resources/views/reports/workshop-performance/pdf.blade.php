@@ -7,7 +7,51 @@
     @endif
 @endsection
 @section('table')
-    @if ($viewType === 'mechanic')
+    @if ($viewType === 'performance')
+        <p style="font-size: 13px; font-weight: bold; margin: 0;">{{ $performanceTitle }}</p>
+        <table class="print-table" style="width: auto; margin: 6px 0 12px;">
+            <tbody>
+                @foreach ($performanceMeta as $label => $value)
+                    <tr><td>{{ $label }}</td><td>{{ $value }}</td></tr>
+                @endforeach
+            </tbody>
+        </table>
+        @foreach ([
+            ['Type Of Job', $performanceReport['serviceColumns'], $performanceReport['jobRows'], $performanceReport['jobTotal'], $entryHeading],
+            ['Kelompok Sparepart', $performanceReport['sparepartColumns'], $performanceReport['partRows'], $performanceReport['partTotal'], ['TOTAL', 'PART']],
+        ] as [$groupLabel, $columns, $rows, $total, $heading])
+            <table class="print-table" style="margin-bottom: 12px;">
+                <thead>
+                    <tr>
+                        <th rowspan="2" style="text-align: center;">KETERANGAN</th>
+                        <th style="text-align: center;">{{ $heading[0] }}</th>
+                        <th colspan="{{ max(count($columns), 1) }}" style="text-align: center;">{{ $groupLabel }}</th>
+                    </tr>
+                    <tr>
+                        <th style="text-align: center;">{{ $heading[1] }}</th>
+                        @forelse ($columns as $column)
+                            <th style="text-align: center;">{{ $column['name'] }}</th>
+                        @empty
+                            <th>-</th>
+                        @endforelse
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (array_merge($rows, [$total]) as $row)
+                        <tr>
+                            <td>{{ $row['label'] }}</td>
+                            <td style="text-align: center;">{{ \App\Reports\WorkshopPerformanceByCategory::formatValue($row['entry'], $measure) }}</td>
+                            @forelse ($columns as $column)
+                                <td style="text-align: center;">{{ \App\Reports\WorkshopPerformanceByCategory::formatValue($row['cells'][$column['key']] ?? 0, $measure) }}</td>
+                            @empty
+                                <td></td>
+                            @endforelse
+                        </tr>
+                    @endforeach
+                </tbody>
+            </table>
+        @endforeach
+    @elseif ($viewType === 'mechanic')
         <table class="print-table">
             <thead>
                 <tr>

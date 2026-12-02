@@ -2,10 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Exports\WorkshopPerformanceByCategoryExport;
 use App\Exports\WorkshopPerformanceInvoiceDetailExport;
 use App\Exports\WorkshopPerformanceMechanicExport;
 use App\Http\Controllers\Concerns\HandlesReportExport;
 use App\Models\Invoice;
+use App\Reports\WorkshopPerformanceByCategory;
 use App\Support\InvoiceStatus;
 use Illuminate\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Collection as SupportCollection;
@@ -36,7 +38,17 @@ class WorkshopPerformanceReportController extends Controller
             'dateTo' => $filters['dateTo'],
             'mechanicRows' => null,
             'invoices' => null,
+            'year' => $filters['year'],
+            'monthFrom' => $filters['monthFrom'],
+            'monthTo' => $filters['monthTo'],
+            'measure' => $filters['measure'],
+            'source' => $filters['source'],
+            'yearOptions' => range(max(now()->year, $filters['year']), min(now()->year - 5, $filters['year'])),
         ];
+
+        if ($filters['viewType'] === 'performance') {
+            return view('reports.workshop-performance.index', $viewData + $this->performanceData($filters, $permittedBranches));
+        }
 
         if ($filters['viewType'] === 'mechanic') {
             $rows = $this->buildMechanicQuery($filters, $permittedBranches)->get();
@@ -70,6 +82,13 @@ class WorkshopPerformanceReportController extends Controller
         $this->authorizeExport($permittedBranches);
 
         $filters = $this->resolveFilters($permittedBranches);
+
+        if ($filters['viewType'] === 'performance') {
+            return Excel::download(
+                new WorkshopPerformanceByCategoryExport($this->performanceData($filters, $permittedBranches)),
+                'laporan-performance-bengkel-' . now()->format('Ymd-His') . '.xlsx'
+            );
+        }
 
         if ($filters['viewType'] === 'mechanic') {
             $rows = $this->buildMechanicQuery($filters, $permittedBranches)->get();
@@ -108,6 +127,14 @@ class WorkshopPerformanceReportController extends Controller
         $this->authorizeExport($permittedBranches);
 
         $filters = $this->resolveFilters($permittedBranches);
+
+        if ($filters['viewType'] === 'performance') {
+            return $this->streamPdf('reports.workshop-performance.pdf', [
+                'viewType' => $filters['viewType'],
+                'truncated' => false,
+                'filterSummary' => $this->filterSummaryText($filters),
+            ] + $this->performanceData($filters, $permittedBranches), 'laporan-performance-bengkel', $disposition);
+        }
 
         if ($filters['viewType'] === 'mechanic') {
             $rows = $this->buildMechanicQuery($filters, $permittedBranches)->get();
@@ -148,13 +175,57 @@ class WorkshopPerformanceReportController extends Controller
             InvoiceStatus::PAID, InvoiceStatus::CANCELLED,
         ], true) ? $status : null;
 
+        $viewType = request('view_type');
+
         return [
             'branchIds' => $branchIds,
             'status' => $status,
             'dateFrom' => $this->parseDate(request('date_from')),
             'dateTo' => $this->parseDate(request('date_to')),
-            'viewType' => request('view_type') === 'invoice_detail' ? 'invoice_detail' : 'mechanic',
+            'viewType' => in_array($viewType, ['invoice_detail', 'performance'], true) ? $viewType : 'mechanic',
+            'year' => $this->intInRange(request('year'), 2000, 2100, now()->year),
+            'monthFrom' => $this->intInRange(request('month_from'), 1, 12, now()->month),
+            'monthTo' => $this->intInRange(request('month_to'), 1, 12, now()->month),
+            'measure' => request('measure') === WorkshopPerformanceByCategory::MEASURE_AMOUNT
+                ? WorkshopPerformanceByCategory::MEASURE_AMOUNT : WorkshopPerformanceByCategory::MEASURE_UNIT,
+            'source' => request('source') === WorkshopPerformanceByCategory::SOURCE_INVOICE
+                ? WorkshopPerformanceByCategory::SOURCE_INVOICE : WorkshopPerformanceByCategory::SOURCE_PKB,
         ];
+    }
+
+    /**
+     * Data for the "Performance Bengkel" view, shared by the page, the Excel export and the PDF.
+     */
+    protected function performanceData(array $filters, SupportCollection $permittedBranches): array
+    {
+        $branchIds = $filters['branchIds'] ?: $permittedBranches->pluck('id')->all();
+        $branchNames = $permittedBranches->whereIn('id', $branchIds)->pluck('name')->implode(', ');
+        $isUnit = $filters['measure'] === WorkshopPerformanceByCategory::MEASURE_UNIT;
+
+        return [
+            'performanceReport' => (new WorkshopPerformanceByCategory(
+                $branchIds, $filters['year'], $filters['monthFrom'], $filters['monthTo'], $filters['source'], $filters['measure']
+            ))->build(),
+            'performanceTitle' => 'JMS - ' . mb_strtoupper($branchNames),
+            'performanceMeta' => [
+                'Performance By' => $isUnit ? 'Unit' : 'Amount',
+                'Bulan' => WorkshopPerformanceByCategory::periodLabel($filters['year'], $filters['monthFrom'], $filters['monthTo']),
+                'Nilai' => $filters['source'] === WorkshopPerformanceByCategory::SOURCE_INVOICE ? 'INVOICE' : 'PKB',
+            ],
+            'entryHeading' => $isUnit ? ['UNIT', 'ENTRY'] : ['TOTAL', 'JASA'],
+            'measure' => $filters['measure'],
+        ];
+    }
+
+    protected function intInRange($value, int $min, int $max, int $default): int
+    {
+        if (! is_string($value) || ! ctype_digit($value)) {
+            return $default;
+        }
+
+        $number = (int) $value;
+
+        return $number >= $min && $number <= $max ? $number : $default;
     }
 
     protected function buildMechanicQuery(array $filters, SupportCollection $permittedBranches)
@@ -198,6 +269,14 @@ class WorkshopPerformanceReportController extends Controller
     protected function filterSummaryText(array $filters): string
     {
         $branchLabel = empty($filters['branchIds']) ? 'Semua Cabang' : implode(', ', $filters['branchIds']);
+
+        if ($filters['viewType'] === 'performance') {
+            $period = WorkshopPerformanceByCategory::periodLabel($filters['year'], $filters['monthFrom'], $filters['monthTo']);
+            $measure = $filters['measure'] === WorkshopPerformanceByCategory::MEASURE_AMOUNT ? 'Amount' : 'Unit';
+            $source = $filters['source'] === WorkshopPerformanceByCategory::SOURCE_INVOICE ? 'INVOICE' : 'PKB';
+
+            return "Cabang: {$branchLabel} · Tampilan: Performance Bengkel · Performance By: {$measure} · Bulan: {$period} · Nilai: {$source}";
+        }
         $statusLabel = $filters['status'] ?? 'Semua Status';
         $dateLabel = ($filters['dateFrom'] || $filters['dateTo'])
             ? ($filters['dateFrom'] ?? '...') . ' – ' . ($filters['dateTo'] ?? '...')

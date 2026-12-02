@@ -26,7 +26,7 @@
                     <label class="form-label small">Cabang</label>
                     @include('partials.branch-multiselect-filter', ['allowedBranches' => $branches, 'selectedBranchIds' => $selectedBranchIds])
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-2" data-view-group="legacy" {{ $viewType === 'performance' ? 'hidden' : '' }}>
                     <label class="form-label small">Status Invoice</label>
                     <select name="status" class="form-select form-select-sm">
                         <option value="">Semua Status</option>
@@ -37,19 +37,58 @@
                         <option value="{{ \App\Support\InvoiceStatus::CANCELLED }}" {{ $status === \App\Support\InvoiceStatus::CANCELLED ? 'selected' : '' }}>Dibatalkan</option>
                     </select>
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-2" data-view-group="legacy" {{ $viewType === 'performance' ? 'hidden' : '' }}>
                     <label class="form-label small">Tanggal Dari</label>
                     <input type="date" name="date_from" value="{{ $dateFrom }}" class="form-control form-control-sm">
                 </div>
-                <div class="col-md-2">
+                <div class="col-md-2" data-view-group="legacy" {{ $viewType === 'performance' ? 'hidden' : '' }}>
                     <label class="form-label small">Sampai</label>
                     <input type="date" name="date_to" value="{{ $dateTo }}" class="form-control form-control-sm">
                 </div>
+                <div class="col-md-2" data-view-group="performance" {{ $viewType !== 'performance' ? 'hidden' : '' }}>
+                    <label class="form-label small">Performance By</label>
+                    <select name="measure" class="form-select form-select-sm">
+                        <option value="unit" {{ $measure === 'unit' ? 'selected' : '' }}>Unit</option>
+                        <option value="amount" {{ $measure === 'amount' ? 'selected' : '' }}>Amount</option>
+                    </select>
+                </div>
+                <div class="col-md-1" data-view-group="performance" {{ $viewType !== 'performance' ? 'hidden' : '' }}>
+                    <label class="form-label small">Tahun</label>
+                    <select name="year" class="form-select form-select-sm">
+                        @foreach ($yearOptions as $yearOption)
+                            <option value="{{ $yearOption }}" {{ $year === $yearOption ? 'selected' : '' }}>{{ $yearOption }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2" data-view-group="performance" {{ $viewType !== 'performance' ? 'hidden' : '' }}>
+                    <label class="form-label small">Bulan Dari</label>
+                    <select name="month_from" class="form-select form-select-sm">
+                        @foreach (\App\Reports\WorkshopPerformanceByCategory::MONTHS as $monthNumber => $monthName)
+                            <option value="{{ $monthNumber }}" {{ $monthFrom === $monthNumber ? 'selected' : '' }}>{{ $monthName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2" data-view-group="performance" {{ $viewType !== 'performance' ? 'hidden' : '' }}>
+                    <label class="form-label small">Sampai Bulan</label>
+                    <select name="month_to" class="form-select form-select-sm">
+                        @foreach (\App\Reports\WorkshopPerformanceByCategory::MONTHS as $monthNumber => $monthName)
+                            <option value="{{ $monthNumber }}" {{ $monthTo === $monthNumber ? 'selected' : '' }}>{{ $monthName }}</option>
+                        @endforeach
+                    </select>
+                </div>
+                <div class="col-md-2" data-view-group="performance" {{ $viewType !== 'performance' ? 'hidden' : '' }}>
+                    <label class="form-label small">Nilai</label>
+                    <select name="source" class="form-select form-select-sm">
+                        <option value="pkb" {{ $source === 'pkb' ? 'selected' : '' }}>PKB</option>
+                        <option value="invoice" {{ $source === 'invoice' ? 'selected' : '' }}>INVOICE</option>
+                    </select>
+                </div>
                 <div class="col-md-2">
                     <label class="form-label small">Tampilan</label>
-                    <select name="view_type" class="form-select form-select-sm">
+                    <select name="view_type" id="workshopPerformanceViewType" class="form-select form-select-sm">
                         <option value="mechanic" {{ $viewType === 'mechanic' ? 'selected' : '' }}>Mekanik</option>
                         <option value="invoice_detail" {{ $viewType === 'invoice_detail' ? 'selected' : '' }}>Invoice Detail</option>
+                        <option value="performance" {{ $viewType === 'performance' ? 'selected' : '' }}>Performance Bengkel</option>
                     </select>
                 </div>
                 <div class="col-12">
@@ -59,7 +98,9 @@
         </div>
     </div>
 
-    @if ($viewType === 'mechanic')
+    @if ($viewType === 'performance')
+        @include('reports.workshop-performance._performance')
+    @elseif ($viewType === 'mechanic')
         <div class="card">
             <div class="table-responsive">
                 <table class="table table-hover align-middle mb-0">
@@ -199,6 +240,17 @@
         if (!menu || !form) return;
 
         menu.addEventListener('click', function (event) { event.stopPropagation(); });
+
+        // The "Performance Bengkel" view filters by year + month range instead of invoice status and dates.
+        const viewType = document.getElementById('workshopPerformanceViewType');
+        if (viewType) {
+            viewType.addEventListener('change', function () {
+                const isPerformance = viewType.value === 'performance';
+                form.querySelectorAll('[data-view-group]').forEach(function (el) {
+                    el.hidden = (el.getAttribute('data-view-group') === 'performance') !== isPerformance;
+                });
+            });
+        }
 
         const selectAll = document.getElementById('branchFilterSelectAll');
         if (selectAll) {

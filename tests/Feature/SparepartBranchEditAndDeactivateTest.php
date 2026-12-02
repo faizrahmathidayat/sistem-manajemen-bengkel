@@ -153,8 +153,9 @@ class SparepartBranchEditAndDeactivateTest extends TestCase
         $response = $this->actingAs(User::find($user->id))->get("/sparepart-branches/{$sparepartBranch->id}/edit");
 
         $response->assertOk();
-        $response->assertSee('A1');
-        $response->assertDontSee('B2');
+        // Match the option markup, not bare text: the random CSRF token can contain "B2".
+        $response->assertSee('>A1</option>', false);
+        $response->assertDontSee('>B2</option>', false);
     }
 
     public function test_deactivate_sets_is_active_false_and_requires_sparepart_delete_permission(): void

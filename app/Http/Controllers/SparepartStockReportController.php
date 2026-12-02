@@ -3,8 +3,10 @@
 namespace App\Http\Controllers;
 
 use App\Exports\SparepartStockReportExport;
+use App\Exports\SparepartStockReservationExport;
 use App\Http\Controllers\Concerns\HandlesReportExport;
 use App\Models\SparepartBranch;
+use App\Reports\StockReservationReportQuery;
 use Illuminate\Support\Collection as SupportCollection;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -22,6 +24,22 @@ class SparepartStockReportController extends Controller
         }
 
         $filters = $this->resolveFilters($permittedBranches);
+
+        if ($filters['mode'] === 'reservasi') {
+            $reservationQuery = $this->buildReservationQuery($filters, $permittedBranches);
+
+            return view('reports.sparepart-stock.index', [
+                'reservationGroups' => StockReservationReportQuery::paginateGroups($reservationQuery, 10)->withQueryString(),
+                'reservationSummary' => StockReservationReportQuery::summary($reservationQuery),
+                'branches' => $permittedBranches,
+                'selectedBranchIds' => $filters['branchIds'],
+                'search' => $filters['search'],
+                'pkbSearch' => $filters['pkbSearch'],
+                'stockStatus' => $filters['stockStatus'],
+                'mode' => $filters['mode'],
+            ]);
+        }
+
         $baseQuery = $this->buildBaseQuery($filters, $permittedBranches);
 
         $summary = (clone $baseQuery)->selectRaw(
@@ -48,6 +66,7 @@ class SparepartStockReportController extends Controller
             'selectedBranchIds' => $filters['branchIds'],
             'search' => $filters['search'],
             'stockStatus' => $filters['stockStatus'],
+            'pkbSearch' => $filters['pkbSearch'],
             'mode' => $filters['mode'],
         ]);
     }
@@ -59,6 +78,14 @@ class SparepartStockReportController extends Controller
         $this->authorizeExport($permittedBranches);
 
         $filters = $this->resolveFilters($permittedBranches);
+
+        if ($filters['mode'] === 'reservasi') {
+            return Excel::download(
+                new SparepartStockReservationExport($this->buildReservationQuery($filters, $permittedBranches), $this->filterSummaryText($filters)),
+                'laporan-reservasi-pkb-' . now()->format('Ymd-His') . '.xlsx'
+            );
+        }
+
         $query = $this->applyStockStatus($this->buildBaseQuery($filters, $permittedBranches), $filters['stockStatus'])
             ->select('sparepart_branches.*')
             ->addSelect(['sparepart_branch_stocks.on_hand_qty', 'sparepart_branch_stocks.reserved_qty'])
@@ -87,6 +114,18 @@ class SparepartStockReportController extends Controller
         $this->authorizeExport($permittedBranches);
 
         $filters = $this->resolveFilters($permittedBranches);
+
+        if ($filters['mode'] === 'reservasi') {
+            [$rows, $truncated] = $this->capRows($this->buildReservationQuery($filters, $permittedBranches)->limit(1001)->get());
+
+            return $this->streamPdf('reports.sparepart-stock.pdf', [
+                'reservations' => $rows,
+                'mode' => $filters['mode'],
+                'truncated' => $truncated,
+                'filterSummary' => $this->filterSummaryText($filters),
+            ], 'laporan-reservasi-pkb', $disposition);
+        }
+
         $query = $this->applyStockStatus($this->buildBaseQuery($filters, $permittedBranches), $filters['stockStatus'])
             ->select('sparepart_branches.*')
             ->addSelect(['sparepart_branch_stocks.on_hand_qty', 'sparepart_branch_stocks.reserved_qty'])
@@ -111,6 +150,7 @@ class SparepartStockReportController extends Controller
             ->values()->all();
 
         $search = is_string(request('search')) ? trim(request('search')) : null;
+        $pkbSearch = is_string(request('pkb_search')) ? trim(request('pkb_search')) : null;
 
         $stockStatus = request('stock_status');
         $stockStatus = in_array($stockStatus, ['habis', 'kritis', 'tersedia', 'semua'], true)
@@ -120,8 +160,16 @@ class SparepartStockReportController extends Controller
             'branchIds' => $branchIds,
             'search' => $search,
             'stockStatus' => $stockStatus,
-            'mode' => request('mode') === 'detail' ? 'detail' : 'rekap',
+            'pkbSearch' => $pkbSearch,
+            'mode' => in_array(request('mode'), ['detail', 'reservasi'], true) ? request('mode') : 'rekap',
         ];
+    }
+
+    protected function buildReservationQuery(array $filters, SupportCollection $permittedBranches)
+    {
+        $branchIds = $filters['branchIds'] ?: $permittedBranches->pluck('id')->all();
+
+        return StockReservationReportQuery::build($branchIds, $filters['search'], $filters['pkbSearch']);
     }
 
     protected function buildBaseQuery(array $filters, SupportCollection $permittedBranches)
@@ -163,6 +211,13 @@ class SparepartStockReportController extends Controller
         $statusLabels = ['semua' => 'Semua', 'kritis' => 'Kritis/Minimum', 'habis' => 'Habis', 'tersedia' => 'Tersedia'];
         $statusLabel = $statusLabels[$filters['stockStatus']] ?? $filters['stockStatus'];
         $searchLabel = $filters['search'] ? " · Cari: {$filters['search']}" : '';
+
+        if ($filters['mode'] === 'reservasi') {
+            $pkbSearchLabel = ($filters['pkbSearch'] ?? null) ? " · Nopol/No PKB: {$filters['pkbSearch']}" : '';
+
+            return "Cabang: {$branchLabel}{$searchLabel}{$pkbSearchLabel} · Tampilan: Reservasi PKB";
+        }
+
         $modeLabel = $filters['mode'] === 'detail' ? 'Detail' : 'Rekap';
 
         return "Cabang: {$branchLabel} · Status Stok: {$statusLabel}{$searchLabel} · Tampilan: {$modeLabel}";

@@ -26,7 +26,7 @@
                     <label class="form-label small">Cabang</label>
                     @include('partials.branch-multiselect-filter', ['allowedBranches' => $branches, 'selectedBranchIds' => $selectedBranchIds])
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-3" data-mode-group="stock" {{ $mode === 'reservasi' ? 'hidden' : '' }}>
                     <label class="form-label small">Status Stok</label>
                     <select name="stock_status" class="form-select form-select-sm">
                         <option value="semua" {{ $stockStatus === 'semua' ? 'selected' : '' }}>Semua</option>
@@ -39,11 +39,16 @@
                     <label class="form-label small">Kode / Nama Sparepart</label>
                     <input type="text" name="search" value="{{ $search }}" class="form-control form-control-sm" placeholder="Cari...">
                 </div>
+                <div class="col-md-3" data-mode-group="reservasi" {{ $mode !== 'reservasi' ? 'hidden' : '' }}>
+                    <label class="form-label small">Nopol / No PKB</label>
+                    <input type="text" name="pkb_search" value="{{ $pkbSearch }}" class="form-control form-control-sm" placeholder="Cari nopol atau no PKB...">
+                </div>
                 <div class="col-md-3">
                     <label class="form-label small">Tampilan</label>
-                    <select name="mode" class="form-select form-select-sm">
+                    <select name="mode" id="sparepartStockModeSelect" class="form-select form-select-sm">
                         <option value="rekap" {{ $mode === 'rekap' ? 'selected' : '' }}>Rekap</option>
                         <option value="detail" {{ $mode === 'detail' ? 'selected' : '' }}>Detail</option>
+                        <option value="reservasi" {{ $mode === 'reservasi' ? 'selected' : '' }}>Reservasi PKB</option>
                     </select>
                 </div>
                 <div class="col-12">
@@ -53,6 +58,9 @@
         </div>
     </div>
 
+    @if ($mode === 'reservasi')
+        @include('reports.sparepart-stock._reservations')
+    @else
     <div class="row g-3 mb-4">
         <div class="col-md-3">
             <div class="stat-card">
@@ -225,9 +233,23 @@
     <div class="mt-3">
         {{ $sparepartBranches->links() }}
     </div>
+    @endif
 
     @push('scripts')
     <script>
+    (function () {
+        // Status Stok only applies to Rekap/Detail; Nopol / No PKB only to Reservasi PKB.
+        const modeSelect = document.getElementById('sparepartStockModeSelect');
+        if (modeSelect) {
+            modeSelect.addEventListener('change', function () {
+                const isReservation = modeSelect.value === 'reservasi';
+                document.querySelectorAll('[data-mode-group]').forEach(function (el) {
+                    el.hidden = (el.getAttribute('data-mode-group') === 'reservasi') !== isReservation;
+                });
+            });
+        }
+    })();
+
     (function () {
         const menu = document.getElementById('branchFilterMenu');
         const form = document.getElementById('sparepartStockFilterForm');

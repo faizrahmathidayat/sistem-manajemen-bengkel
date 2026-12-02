@@ -2,6 +2,7 @@
 
 namespace App\Imports;
 
+use App\Models\Category;
 use App\Models\Rack;
 use App\Models\Sparepart;
 use Illuminate\Support\Collection;
@@ -12,7 +13,7 @@ class SparepartMasterLinesImport implements ToCollection, WithHeadingRow
 {
     public const MAX_ROWS = 100;
 
-    /** @var array<int, array{code:string, name:string, rack_id:?int, rack_code:?string, selling_price:float, minimum_stock:float}> */
+    /** @var array<int, array{code:string, name:string, category_id:?int, category_name:?string, rack_id:?int, rack_code:?string, selling_price:float, minimum_stock:float}> */
     public array $lines = [];
 
     /** @var array<int, string> */
@@ -41,6 +42,7 @@ class SparepartMasterLinesImport implements ToCollection, WithHeadingRow
         }
 
         $seenCodes = [];
+        $categories = Category::activeByNormalizedName(Category::TYPE_SPAREPART);
 
         foreach ($rows as $index => $row) {
             if ($isBlank($row)) {
@@ -50,6 +52,7 @@ class SparepartMasterLinesImport implements ToCollection, WithHeadingRow
             $rowNumber = $index + 2;
             $code = trim((string) ($row['kode_sparepart'] ?? ''));
             $name = trim((string) ($row['nama_sparepart'] ?? ''));
+            $categoryName = trim((string) ($row['kategori'] ?? ''));
             $rackCode = trim((string) ($row['kode_rak'] ?? ''));
             $priceRaw = $row['harga_jual'] ?? null;
             $stockRaw = $row['stok_minimum'] ?? null;
@@ -84,6 +87,16 @@ class SparepartMasterLinesImport implements ToCollection, WithHeadingRow
                 $this->errors[] = "Baris {$rowNumber}: Nama sparepart maksimal 150 karakter.";
 
                 continue;
+            }
+
+            $category = null;
+            if ($categoryName !== '') {
+                $category = $categories->get(Category::normalizeName($categoryName));
+                if (! $category) {
+                    $this->errors[] = "Baris {$rowNumber}: Kategori \"{$categoryName}\" tidak ditemukan atau tidak aktif untuk sparepart.";
+
+                    continue;
+                }
             }
 
             $rackId = null;
@@ -129,6 +142,8 @@ class SparepartMasterLinesImport implements ToCollection, WithHeadingRow
             $this->lines[] = [
                 'code' => $code,
                 'name' => $name,
+                'category_id' => optional($category)->id,
+                'category_name' => optional($category)->name,
                 'rack_id' => $rackId,
                 'rack_code' => $rackId ? $rackCode : null,
                 'selling_price' => round((float) $priceRaw),

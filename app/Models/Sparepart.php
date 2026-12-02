@@ -10,7 +10,7 @@ class Sparepart extends Model
 {
     use HasFactory, HasAudit;
 
-    protected $fillable = ['code', 'name', 'is_active'];
+    protected $fillable = ['code', 'name', 'category_id', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',
@@ -23,5 +23,10 @@ class Sparepart extends Model
     public function sparepartBranches()
     {
         return $this->hasMany(SparepartBranch::class);
+    }
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
     }
 }

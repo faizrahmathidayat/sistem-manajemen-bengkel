@@ -234,6 +234,16 @@ class MenuPermissionSeeder extends Seeder
                 ],
             ],
             [
+                'code' => 'master.category',
+                'name' => 'Kategori',
+                'is_branch_scoped' => false,
+                'permissions' => [
+                    ['code' => 'category.view', 'resource' => 'category', 'action' => 'view', 'description' => 'Melihat kategori sparepart dan jasa'],
+                    ['code' => 'category.create', 'resource' => 'category', 'action' => 'create', 'description' => 'Membuat kategori sparepart dan jasa'],
+                    ['code' => 'category.edit', 'resource' => 'category', 'action' => 'edit', 'description' => 'Mengubah kategori sparepart dan jasa'],
+                ],
+            ],
+            [
                 'code' => 'master.supplier',
                 'name' => 'Supplier',
                 'is_branch_scoped' => false,

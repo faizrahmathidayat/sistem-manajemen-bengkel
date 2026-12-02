@@ -68,8 +68,9 @@
             </div>
             <div class="alert alert-danger d-none" id="importSparepartErrors"></div>
             <div class="row g-2 small text-muted mb-1">
-                <div class="col-md-3">Kode</div>
-                <div class="col-md-3">Nama</div>
+                <div class="col-md-2">Kode</div>
+                <div class="col-md-2">Nama</div>
+                <div class="col-md-2">Kategori</div>
                 <div class="col-md-2">Rak</div>
                 <div class="col-md-2">Harga Jual</div>
                 <div class="col-md-1">Stok Min.</div>
@@ -143,6 +144,7 @@
                     row.querySelector('.sparepart-import-name').value = line.name;
                     row.querySelector('.sparepart-import-price').value = line.selling_price;
                     row.querySelector('.sparepart-import-stock').value = line.minimum_stock;
+                    row.querySelector('.sparepart-import-category').value = line.category_id || '';
                     if (line.rack_id) {
                         row.querySelector('.sparepart-import-rack').value = line.rack_id;
                     }
@@ -166,6 +168,7 @@
             row.querySelector('.sparepart-import-name').value = line.name || '';
             row.querySelector('.sparepart-import-price').value = line.selling_price || '';
             row.querySelector('.sparepart-import-stock').value = line.minimum_stock || '0';
+            row.querySelector('.sparepart-import-category').value = line.category_id || '';
             if (line.rack_id) {
                 row.querySelector('.sparepart-import-rack').value = line.rack_id;
             }

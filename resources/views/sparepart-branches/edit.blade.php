@@ -36,6 +36,10 @@
                 <div class="form-text">Nama ini dishare ke semua cabang yang mengonfigurasi sparepart yang sama.</div>
             </div>
             <div class="col-md-4">
+                @include('categories._select_field', ['selectedCategoryId' => $sparepartBranch->sparepart->category_id])
+                <div class="form-text">Kategori juga berlaku untuk semua cabang.</div>
+            </div>
+            <div class="col-md-4">
                 <label for="rack_id" class="form-label">Rak</label>
                 <select name="rack_id" id="rack_id" class="form-select @error('rack_id') is-invalid @enderror">
                     <option value="">-- Tanpa Rak --</option>

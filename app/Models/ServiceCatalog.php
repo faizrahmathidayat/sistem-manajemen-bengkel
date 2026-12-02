@@ -10,7 +10,7 @@ class ServiceCatalog extends Model
 {
     use HasFactory, HasAudit;
 
-    protected $fillable = ['code', 'name', 'default_price', 'is_active'];
+    protected $fillable = ['code', 'name', 'category_id', 'default_price', 'is_active'];
 
     protected $casts = [
         'is_active' => 'boolean',
@@ -19,4 +19,9 @@ class ServiceCatalog extends Model
     protected $attributes = [
         'is_active' => true,
     ];
+
+    public function category()
+    {
+        return $this->belongsTo(Category::class);
+    }
 }

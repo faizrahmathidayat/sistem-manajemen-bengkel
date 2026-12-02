@@ -19,6 +19,9 @@
         <input type="number" step="0.01" min="0" name="default_price" id="default_price" value="{{ old('default_price', $serviceCatalog->default_price) }}" class="form-control @error('default_price') is-invalid @enderror" required>
         @error('default_price')<div class="invalid-feedback">{{ $message }}</div>@enderror
     </div>
+    <div class="col-md-6">
+        @include('categories._select_field', ['selectedCategoryId' => $serviceCatalog->category_id])
+    </div>
     <div class="col-12">
         <div class="form-check form-switch">
             <input type="checkbox" name="is_active" id="is_active" value="1" class="form-check-input" {{ old('is_active', $serviceCatalog->exists ? $serviceCatalog->is_active : true) ? 'checked' : '' }}>

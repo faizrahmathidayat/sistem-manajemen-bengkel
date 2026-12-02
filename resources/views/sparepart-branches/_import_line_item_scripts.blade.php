@@ -1,10 +1,18 @@
 <template id="sparepartImportLineTemplate">
     <div class="row g-2 align-items-start mb-2 sparepart-import-line">
-        <div class="col-md-3">
+        <div class="col-md-2">
             <input type="text" required maxlength="30" class="form-control sparepart-import-code" placeholder="Kode">
         </div>
-        <div class="col-md-3">
+        <div class="col-md-2">
             <input type="text" required maxlength="150" class="form-control sparepart-import-name" placeholder="Nama Sparepart">
+        </div>
+        <div class="col-md-2">
+            <select class="form-select sparepart-import-category">
+                <option value="">- Tanpa Kategori -</option>
+                @foreach ($categories as $category)
+                    <option value="{{ $category->id }}">{{ $category->name }}</option>
+                @endforeach
+            </select>
         </div>
         <div class="col-md-2">
             <select class="form-select sparepart-import-rack">
@@ -38,6 +46,7 @@
         const index = lineCount++;
         wrapper.querySelector('.sparepart-import-code').name = `lines[${index}][code]`;
         wrapper.querySelector('.sparepart-import-name').name = `lines[${index}][name]`;
+        wrapper.querySelector('.sparepart-import-category').name = `lines[${index}][category_id]`;
         wrapper.querySelector('.sparepart-import-rack').name = `lines[${index}][rack_id]`;
         wrapper.querySelector('.sparepart-import-price').name = `lines[${index}][selling_price]`;
         wrapper.querySelector('.sparepart-import-stock').name = `lines[${index}][minimum_stock]`;
